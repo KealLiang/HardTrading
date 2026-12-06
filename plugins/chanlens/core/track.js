@@ -65,6 +65,25 @@
    * opts: { fmtPrice, atr20 } —— atr20 用来算条件单触发价，缺省则显示口径不显示数字
    * 返回 { dir, stop, stopRule, condStop, trail, entry, lines: [s1,s2,s3,s4] }
    */
+  /**
+   * 第 4 句「怎么挂」。抽成独立函数是为了**查看已存计划时能用当前触发价重画**：
+   * condStop 每轮推进都会随动盈上移，而 rec.lines 是建卡那一刻的快照，不重画就会
+   * 出现「文字写 9.60、状态区和图上都是 10.25」两个价并存，用户不知道挂哪个。
+   * @param byTrail 触发价基准是否已换成动盈（决定文案写「动盈」还是「失效位」）
+   */
+  function hangLineOf(dir, condStop, fc, byTrail) {
+    var long = dir > 0;
+    return '怎么挂：入场在回抽区挂 2 档限价（不追突破，不回抽就不做）；' +
+      '出场全挂条件单' +
+      (condStop != null
+        ? '，触发价 ' + fc(condStop) + '（' + (byTrail ? '动盈' : '失效位') +
+          (long ? ' − 0.5×ATR20' : ' + 0.5×ATR20') + '）'
+        : '（失效位 ∓ 0.5×ATR20，ATR 算不出时按失效位）') +
+      /* 做空是「创新低才往下挪」：原来两个方向都写「创新高往上挪」，空头照着做正好反
+          —— 动盈该跟着新低下移，写反了等于让人逆着结构把止损放宽。 */
+      (long ? '；创新高就把触发价往上挪' : '；创新低就把触发价往下挪');
+  }
+
   function buildPlan(sig, dir, period, opts) {
     opts = opts || {};
     var fp = opts.fmtPrice || function (v) { return String(v); };
@@ -140,13 +159,7 @@
     }
 
     /* 第 4 句：怎么挂 —— 入场 2 档限价、出场全部条件单（手册一·4 / 三·1） */
-    var hangLine = '怎么挂：入场在回抽区挂 2 档限价（不追突破，不回抽就不做）；' +
-      '出场全挂条件单' +
-      (condStop != null
-        ? '，触发价 ' + fc(condStop) + '（' + (long ? '失效位' : '失效位') +
-          (long ? ' − 0.5×ATR20' : ' + 0.5×ATR20') + '）'
-        : '（失效位 ∓ 0.5×ATR20，ATR 算不出时按失效位）') +
-      '；创新高就把触发价往上挪';
+    var hangLine = hangLineOf(dir, condStop, fc, trail != null);
 
     /* note 本身已带「二买·」前缀（detectPoints 的文案），别再拼一遍级别 */
     var sigTxt = sig.note || (lv + (long ? '买' : '卖'));
@@ -375,6 +388,7 @@
     timerN: timerN, advanceTimer: advanceTimer,
     updateTiming: updateTiming, failTiming: failTiming, updateReverse: updateReverse,
     round2: round2, fmt2: fmt2,
+    hangLine: hangLineOf,     // 2.6.2：查看已存计划时用它按当前 condStop 重画第 4 句
     LEVEL_CN: LEVEL_CN, PERIOD_CN: PERIOD_CN
   };
 })(typeof self !== 'undefined' ? self : this);

@@ -650,9 +650,21 @@
     //    笔恰是突破后的第一次回抽——它本身就是三类买卖点的候选。
     //    （旧实现把这支笔误当“离开段”取 dir，再去下一笔上测反向条件，结构上
     //      永假：26只ETF×14年 838个中枢 0 次触发。2026-10-01 修复。）
+    //
+    //    2026-12-06：定位**不能**用 zs.endPart 直接索引 parts —— zs 的 endPart 是
+    //    中枢来源（bi/seg）的下标，而 parts 可能是另一种口径（面板允许「中枢来源=
+    //    线段」与「买卖点基于线段」两个开关自由组合）。混用时下标错位：实测
+    //    seg 中枢 + 笔买卖点（默认开关），57/57 个三买的标记位全部落在中枢结束
+    //    之前（最远差 255 根），等于把信号画在几个月前的位置上。
+    //    改按 endK 找「中枢之后的第一笔」，四种组合都成立。
     for (var z = 0; z < zss.length; z++) {
       var zs = zss[z];
-      var pp = parts[zs.endPart + 1];
+      var pp = null;
+      for (var zi = 0; zi < parts.length; zi++) {
+        if (parts[zi].startK != null && zs.endK != null && parts[zi].startK >= zs.endK) {
+          pp = parts[zi]; break;
+        }
+      }
       if (!pp) continue;
       if (pp.dir < 0 && opts.showBuy && pp.low > zs.ZG) {
         add(3, 1, pp.endK, pp.low, '三买·回抽不入中枢', { zs: z, zsZG: zs.ZG, zsZD: zs.ZD });
