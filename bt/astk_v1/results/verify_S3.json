@@ -1,0 +1,41 @@
+{
+ "strategy": "S3",
+ "cost": 0.001,
+ "script": "D:\\Trading\\bt\\astk_v1\\verify_backtest.py",
+ "run_at": "2026-12-05 20:24:50",
+ "fail": {
+  "entry_px": 0,
+  "exit_px": 0,
+  "ret": 0,
+  "fee_identity": 0,
+  "t_plus_1": 0,
+  "entry_ge_discT1": 0,
+  "entry_over_delay": 0,
+  "limit_block": 0,
+  "signal_repro": 0,
+  "overlap": 0,
+  "acct_identity": 0
+ },
+ "seen": {
+  "trades": 429560,
+  "symbols": 5061,
+  "delay_hist": {
+   "0": 422181,
+   "1": 6140,
+   "2": 902,
+   "4": 47,
+   "3": 254,
+   "5": 36
+  }
+ },
+ "acct": {
+  "signals": 397896,
+  "taken": 241701,
+  "blocked": 154926,
+  "void": 1252,
+  "reject": 17,
+  "total": 397896
+ },
+ "lag_rule": "readyK == discT (lag=0); delta-1 = 涨停顺延根数, 上限 5",
+ "pass": true
+}

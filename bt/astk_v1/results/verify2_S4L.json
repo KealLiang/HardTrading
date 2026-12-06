@@ -1,0 +1,21 @@
+{
+ "tag": "S4L",
+ "trades": 11280,
+ "sl": 0.0,
+ "tgt": 1.05,
+ "fail": {
+  "entry_px": 0,
+  "exit_px": 0,
+  "delay": 0,
+  "t_plus_1": 0,
+  "liq": 0,
+  "exit_rule": 0,
+  "signal": 0,
+  "missing": 0
+ },
+ "seen": {
+  "signal_boundary": 0
+ },
+ "run_at": "2026-12-05 20:55:42",
+ "pass": true
+}

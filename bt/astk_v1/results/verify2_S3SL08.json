@@ -1,0 +1,21 @@
+{
+ "tag": "S3SL08",
+ "trades": 180302,
+ "sl": 0.08,
+ "tgt": 1.05,
+ "fail": {
+  "entry_px": 0,
+  "exit_px": 0,
+  "delay": 0,
+  "t_plus_1": 0,
+  "liq": 0,
+  "exit_rule": 0,
+  "signal": 0,
+  "missing": 0
+ },
+ "seen": {
+  "signal_boundary": 8
+ },
+ "run_at": "2026-12-05 20:55:45",
+ "pass": true
+}

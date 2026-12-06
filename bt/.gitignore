@@ -1,0 +1,9 @@
+# 回测数据缓存与成交明细（体积大、可由脚本重生成）
+__pycache__/
+*.pyc
+*.npy
+trades_*.csv
+
+# 报告正文必须入库（根 .gitignore 存在全局 reports/ 规则）
+!reports/
+!reports/**
