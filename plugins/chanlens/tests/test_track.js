@@ -47,6 +47,18 @@ check('第 4 句 = 怎么挂：回抽 2 档限价 + 条件单触发价',
       /− 0\.5×ATR20/.test(p2.lines[3]), p2.lines[3]);
 check('参考入场 = 最新收盘', near(p2.entry, 10.5), p2.entry);
 
+/* 第 4 句在「查看已存计划」时要按当前 condStop 重画（rec.lines 是建卡快照，
+   而 condStop 每轮推进都随动盈上移），所以文案由 hangLine 统一生成。 */
+check('第 4 句可重画：动盈上移后写新触发价 + 基准改成「动盈」',
+      /触发价 10\.25（动盈 − 0\.5×ATR20）/.test(CLTrack.hangLine(1, 10.25, CLTrack.fmt2, true)),
+      CLTrack.hangLine(1, 10.25, CLTrack.fmt2, true));
+check('第 4 句方向不许写反：做空是「创新低往下挪」',
+      /创新低就把触发价往下挪/.test(CLTrack.hangLine(-1, 12.4, CLTrack.fmt2, true)) &&
+      !/创新高/.test(CLTrack.hangLine(-1, 12.4, CLTrack.fmt2, true)),
+      CLTrack.hangLine(-1, 12.4, CLTrack.fmt2, true));
+check('第 4 句方向：做多仍是「创新高往上挪」',
+      /创新高就把触发价往上挪/.test(CLTrack.hangLine(1, 9.6, CLTrack.fmt2, false)));
+
 const p2m = CLTrack.buildPlan(sig2, -1, 'daily', { fmtPrice: v => v.toFixed(3) });
 check('显式传方向仍然尊重（老记录/调试用）', p2m.dir === -1 && near(p2m.stop, 12.8), p2m);
 check('做空文案用「升破一卖高点」', /升破一卖高点 12\.800/.test(p2m.lines[1]), p2m.lines[1]);

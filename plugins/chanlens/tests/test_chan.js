@@ -278,6 +278,38 @@ check('refs 跟随 nearPct/farPct 参数',
 check('笔太少（<3）时不判 —— 结构还没成形', Scan.candidates(mkKs(31, 10.2),
       { bis: bisBuy.slice(0, 2), parts: [], zhongshus: zsBuy, points: [], opts: {} }, {}).length === 0);
 
+/* ==================================================== 8. 三买口径一致性 */
+group('[8] 三类买卖点 —— 中枢口径 × 买卖点口径 任意组合都不许错位');
+{
+  const ks = real || synth({
+    start: 100,
+    segs: [
+      { n: 40, from: 100, to: 78, amp: 0.8, freq: 0.55 },
+      { n: 45, from: 78, to: 82, amp: 1.0, freq: 0.45 },
+      { n: 50, from: 82, to: 108, amp: 0.9, freq: 0.5 },
+      { n: 45, from: 108, to: 96, amp: 1.0, freq: 0.45 },
+      { n: 40, from: 96, to: 116, amp: 0.9, freq: 0.55 }
+    ]
+  });
+  /* 面板上「中枢来源」与「买卖点基于线段」是两个独立开关，四种组合都是合法配置。
+     三买的回抽笔必须按 K 位置定位 —— 拿 zs.endPart 直接索引 parts 时，两种口径
+     不一致会下标错位（实测 seg 中枢 + 笔买卖点：57/57 全标在中枢结束之前）。 */
+  let total = 0;
+  [['bi', false], ['bi', true], ['seg', false], ['seg', true]].forEach(function (c) {
+    const r = Chan.analyze(ks, { zsSource: c[0], pointsOnSegs: c[1] });
+    const p3 = r.points.filter(function (p) { return p.level === 3; });
+    total += p3.length;
+    const bad = p3.filter(function (p) {
+      const z = r.zhongshus[p.extra && p.extra.zs];
+      return z && z.endK != null && p._k <= z.endK;
+    });
+    check('中枢=' + c[0] + ' 买卖点=' + (c[1] ? '线段' : '笔') +
+          '：三买标记位必须在中枢结束之后', bad.length === 0,
+          { n: p3.length, bad: bad.length });
+  });
+  check('四种组合合计能产出三买（不是空转）', total > 0, total);
+}
+
 /* ==================================================== 汇总 */
 console.log('\n' + '='.repeat(62));
 console.log(`结果：${passed} 通过，${failed} 失败`);

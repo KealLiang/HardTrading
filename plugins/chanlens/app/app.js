@@ -1004,7 +1004,13 @@
       if (fromChart) return withAtr(fromChart, d.klines);
     }
     var c = sigCache[period + '|' + code];
-    if (c) return c.none ? null : c;
+    if (c) {
+      if (!c.none) return c;
+      /* 「无信号」不许永久缓存（2.6.2）：checkTimingAll 的本级别反向检查走
+         ensureSignal → signalOf，若 none 永久驻留，读到的永远是建卡那一刻的结果，
+         之后真出了反向买卖点也报不出来。超过 freshMs 就当没有，交给下面现拉。 */
+      if (c.ts && (Date.now() - c.ts) < SCAN.freshMs) return null;
+    }
     var s = signals[code];
     if (s && !s.none && s.period === period && s.ts && (Date.now() - s.ts) < SCAN.freshMs) return s;
     return null;
@@ -1025,7 +1031,7 @@
         var res = ChanEngine.analyze(ks, st.params);
         var sig = CLScanner.pickSignal(ks, res, { maxLag: SCAN.maxLag });
         if (sig) { sig.ts = Date.now(); sig.period = period; withAtr(sig, ks); }
-        sigCache[period + '|' + code] = sig || { none: true, period: period };
+        sigCache[period + '|' + code] = sig || { none: true, period: period, ts: Date.now() };
         return sig;
       })
       .catch(function (e) { return { failed: true, err: (e && e.message) || String(e) }; });
@@ -1293,18 +1299,22 @@
       };
       /* ① 30 分时机 / 时机失效 —— 仅当追踪级别高于 30m 时才有「时机」可言；
          追踪周期本身是 30m 时方向与时机同级别（建卡的信号自己就会触发），跳过。
-         1.9.12：追踪级别从恒日线放宽为可选，此处随 rec.period 判断。 */
-      if (rec.period === '30m') return;
-      CLDataSource.getKlines(code, TIMING_PERIOD, 200, st.adjust).then(function (d) {
-        CLDataSource.withTimestamps(d);
-        var ks = (d && d.klines) || [];
-        if (!ks.length) return;
-        var res = ChanEngine.analyze(ks, st.params);
-        var sig = CLScanner.pickSignal(ks, res, { maxLag: SCAN.maxLag });
-        var r = CLTrack.updateTiming(rec, sig);
-        if (!r.hit) r = CLTrack.failTiming(rec, sig);
-        onHit(r);
-      }).catch(function () { /* 取数失败下一轮再试，时机检查不该打扰人 */ });
+         1.9.12：追踪级别从恒日线放宽为可选，此处随 rec.period 判断。
+         注意只能跳过 ①：② 的本级别反向对 30m 卡同样成立（卡面 trackStatusHtml
+         也保留 reverse 行），原先这里直接 return 把两个一起跳了 —— 30m 卡永远
+         收不到「本级别反向信号」。 */
+      if (rec.period !== '30m') {
+        CLDataSource.getKlines(code, TIMING_PERIOD, 200, st.adjust).then(function (d) {
+          CLDataSource.withTimestamps(d);
+          var ks = (d && d.klines) || [];
+          if (!ks.length) return;
+          var res = ChanEngine.analyze(ks, st.params);
+          var sig = CLScanner.pickSignal(ks, res, { maxLag: SCAN.maxLag });
+          var r = CLTrack.updateTiming(rec, sig);
+          if (!r.hit) r = CLTrack.failTiming(rec, sig);
+          onHit(r);
+        }).catch(function () { /* 取数失败下一轮再试，时机检查不该打扰人 */ });
+      }
       /* ② 本级别反向信号（走 ensureSignal：主图已加载零请求，否则现拉带缓存）。
          1.9.12：反向检查跟随记录自身级别（rec.period），不再恒为日线。 */
       ensureSignal(code, rec.period || TRACK_PERIOD).then(function (sig) {
@@ -1775,7 +1785,14 @@
         ' · ' + new Date(rec.createdAt).toLocaleDateString() +
         (rec.confirmed ? '' : ' · <b>未定型</b>');
       status = trackStatusHtml(rec);
-      items = (rec.lines || []).map(function (s) { return '<li>' + s + '</li>'; }).join('');
+      /* 第 4 句的触发价是建卡快照，而 condStop 会随动盈上移（每轮推进重算）。
+         不重画就出现「文字写 9.60、状态区和图上都是 10.25」两个价并存。 */
+      items = (rec.lines || []).map(function (s, i) {
+        if (i === 3 && !rec.pending) {
+          s = CLTrack.hangLine(rec.dir, rec.condStop, fmtCond, rec.trail != null);
+        }
+        return '<li>' + s + '</li>';
+      }).join('');
     } else {
       var sig = ctx.sig;
       ctx.period = sig.period || ctx.period;
