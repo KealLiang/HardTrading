@@ -381,9 +381,75 @@
     });
   }
 
+  /**
+   * 时间串归一化（2.6.1）：'2026-11-20 10:00' / '2026-11-20T10:00:00' / '202611201000'
+   * 都归成 'YYYYMMDDHHMM'，日线（只有日期）补 '0000'。
+   * 为什么需要：换数据源或换复权方式后同一个时刻的写法会变（东财不带秒、新浪带秒），
+   * 原先按原串精确比对会失配，掉到「只比日期」的兜底分支 —— 30m 一天 8 根，
+   * 落到当天最后一根会让 bars 少算最多 7 根（并且每天都少算，看起来像「根数不走」）。
+   */
+  function tkey(t) {
+    var d = String(t == null ? '' : t).replace(/[^0-9]/g, '');
+    if (d.length < 8) return '';
+    return d.slice(0, 8) + (d.length >= 12 ? d.slice(8, 12) : '0000');
+  }
+  function dayKey(t) { var k = tkey(t); return k ? k.slice(0, 8) : ''; }
+
+  /**
+   * 时间戳 → 当前窗口里的下标（2.6.0）。
+   *
+   * 为什么需要：markK / startK 都是**建卡那一刻的数组下标**，而追踪推进用的窗口
+   * 恒定 TRACK_LIMIT（800）根、随时间往后滑。窗口滑 1 根，同一个下标指向的 K 线
+   * 就往回退 1 根 —— 30m 实测（26 只 ETF、263 个建卡点）：
+   *   · bars = ks.length - 1 - startK **100% 冻在建卡日的那个数**（时间单永不到期）
+   *   · markK 漂到窗口末尾，refsFor 的「信号之后的笔」过滤条件变成「几乎无笔」
+   *     → 动盈变 null、条件单退回失效位（动盈静默失效）
+   * 所以推进时必须用**时间戳**重新定位，下标只当建卡时的存档。
+   *
+   * 匹配顺序：归一化后完全一致 → 同一天（前 8 位）→ -1（调用方自行退回旧下标）。
+   */
+  function idxOfT(klines, t) {
+    if (!klines || !klines.length) return -1;
+    var k0 = tkey(t);
+    if (!k0) return -1;
+    var i;
+    for (i = klines.length - 1; i >= 0; i--) {
+      if (klines[i] && tkey(klines[i].t) === k0) return i;
+    }
+    /* 只剩「只给了日期」的情形才退到当天最后一根（日线 markT 对分钟 K 之类）。
+       分钟级对分钟级**不许**这么退：那会把 10:00 的信号按到 15:00 上，
+       bars 每天少算几根，看着像「根数不走」。找不到就交给调用方退回存档下标。 */
+    if (k0.slice(8) === '0000') {
+      var d0 = k0.slice(0, 8);
+      for (i = klines.length - 1; i >= 0; i--) {
+        if (klines[i] && tkey(klines[i].t).slice(0, 8) === d0) return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * 推进用的锚点下标（2.6.0）：优先按时间戳定位，定位不到再退回存档下标。
+   * 调用方是 app 的 advanceTrackState —— 它要的是「信号那根在这一份窗口里排第几」。
+   *   · markT 命中 → 返回该下标（正确解）
+   *   · markT 早于窗口第一根（持有超过 TRACK_LIMIT 根）→ 返回 0，窗口内全在信号之后
+   *   · 老记录没 markT / 定位失败 → 返回存档 markK（宁可什么都不给，也不给错的）
+   */
+  function resolveMarkK(klines, markT, markK) {
+    if (!klines || !klines.length) return markK == null ? null : markK;
+    if (markT) {
+      var at = idxOfT(klines, markT);
+      if (at >= 0) return at;
+      var head = dayKey((klines[0] || {}).t), mt = dayKey(markT);
+      if (head && mt && head > mt) return 0;
+    }
+    return markK == null ? null : markK;
+  }
+
   g.CLScanner = {
     KEY: KEY, load: load, loadFor: loadFor, save: save, clear: clear,
     scan: scan, pickSignal: pickSignal, candidates: candidates, refsFor: refsFor,
-    anchorOf: anchorOf, lastPointOf: lastPointOf   // 供单测/调试直接验证失效位规则
+    anchorOf: anchorOf, lastPointOf: lastPointOf,   // 供单测/调试直接验证失效位规则
+    idxOfT: idxOfT, resolveMarkK: resolveMarkK      // 2.6.0：滑动窗口下按时间戳重新定位
   };
 })(typeof self !== 'undefined' ? self : this);

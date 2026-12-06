@@ -204,6 +204,9 @@
     rec.confirmed = !!sig.confirmed;
     rec.markK = sig.markK;
     rec.startK = sig.markK;
+    /* 2.6.0：markK 只是建卡那天的数组下标，窗口滑动后会失真（见 scanner.js 的 idxOfT）。
+       时间戳是唯一的稳定锚点 —— 推进时用它重新定位，老记录没有就退回下标。 */
+    rec.markT = sig.t || null;
     rec.entry = plan.entry;
     rec.stop = plan.stop;
     rec.stopRule = plan.stopRule;
@@ -261,17 +264,26 @@
 
   /* ------------------------------------------------- 条件单触发价（手册三·1）
    * 触发价 = (动盈已上移 ? 动盈 : 失效位) ∓ 0.5×ATR20。
-   * 触发价变了（创新高上移）→ 复位 alertedStop，新价位重新允许提醒。
+   * rearm = 动盈是否真的上移过：只有它才复位 alertedStop（理由见下）。
    * 返回 true 表示记录被改动。
    */
-  function advanceCond(rec, atr20) {
+  function advanceCond(rec, atr20, rearm) {
     if (!rec || !(atr20 > 0)) return false;
     var base = rec.trail != null ? rec.trail : rec.stop;
     if (base == null) return false;
     var next = round2(base + (rec.dir > 0 ? -0.5 : 0.5) * atr20);
     if (rec.condStop === next) return false;
     rec.condStop = next;
-    rec.alertedStop = false;
+    /* 2.6.1：原先「触发价一变就复位 alertedStop」，但触发价 = 基准 ∓ 0.5×ATR20，
+       而 ATR20 每根 K 都在微变。2.6.0 起改成每 10 分钟重算一次，于是**已触发的
+       卡被反复复位、同一笔破位反复推「条件单触发」**（30m 卡一天能报 8 次）。
+       实测（26 只 ETF 30m、318 张卡、前推 40 根）：
+         · 价格 1~5 元（ETF 原样）：触发过的卡里 25.5% 被重复复位
+         · 价格 30~150 元（×30，round2 粒度相对变细，等同高价股）：96.1%
+       现在只有**动盈上移**才重新允许提醒 —— 那意味着价格真的创了新高、结构变紧，
+       是一次「新的价位」，也才对应「假破 → 反弹 → 再破」该再报一次的场景。
+       只改 ATR 不算。 */
+    if (rearm) rec.alertedStop = false;
     return true;
   }
 
@@ -295,7 +307,14 @@
     var changed = false;
     if (t.n != null && t.n > 0 && rec.timerN !== t.n) { rec.timerN = t.n; changed = true; }
     if (t.bars != null && t.bars >= 0 && rec.bars !== t.bars) { rec.bars = t.bars; changed = true; }
-    if (t.started != null && rec.started !== !!t.started) { rec.started = !!t.started; changed = true; }
+    if (t.started != null) {
+      /* 2.6.1：已启动不可退回。启动判据是「建卡后有没有走出 0.5×ATR20」，而回扫用的
+         是**当前**的 ATR20 —— ATR 放大后，原先跨过阈值的那根可能不再跨过，started
+         就翻回 false：卡上「期间涨过 → 不减半」自己改口，时间单还可能误报到期。
+         实测 318 张 30m 卡前推 40 根，翻转 32 次。走出过就是走出过。 */
+      var st = !!t.started || !!rec.started;
+      if (rec.started !== st) { rec.started = st; changed = true; }
+    }
     return changed;
   }
 
