@@ -458,6 +458,10 @@
 
   function renderWatchlist() {
     updateAddBtn();           // 按钮 +/− 状态跟列表与当前标的走，空列表早退前也要刷
+    /* 2.6.1：列表本身就是滚动容器（.app-list{overflow:auto}），清空子节点会把
+       scrollTop 夹回 0。2.6.0 起 syncTrackStates 每轮（10 分钟）都重绘一次，
+       不加这一句，用户滚着列表看下半屏时会突然被弹回顶部。 */
+    var keepTop = listEl.scrollTop;
     listEl.innerHTML = '';
     if (!watchlist.length) {
       var empty = document.createElement('li');
@@ -609,6 +613,7 @@
         listEl.appendChild(li);
       });
     });
+    listEl.scrollTop = keepTop;   // 2.6.1：重绘后还原滚动位置
   }
 
   /* ------------------------------------------------------------ 批量删除 */
@@ -1118,37 +1123,148 @@
    *  ② 条件单触发价 = (动盈已上移 ? 动盈 : 失效位) ∓ 0.5×ATR20
    *  ③ 时间单：N = 最近 3 中枢持续根数均值×1.5；bars = 建卡点之后走了几根；
    *     started = 之后是否朝有利方向走出 0.5×ATR20（走出即视为已启动）
-   *  纯结构计算，不发新请求。 */
+   *  纯结构计算，不发新请求。
+   *  2.6.0：调用点从「只由 rebuild 触发」扩为「rebuild + syncTrackStates 定时遍历」，
+   *  锚点也从下标改成时间戳（见下面 resolveMarkK）。 */
   function advanceTrackState(data, res) {
     var rec = trackMap[data.code];
-    if (!rec || rec.period !== data.period) return;
-    if (rec.pending) return;   // 等待卡没有动盈/条件单可推进
+    if (!rec || rec.period !== data.period) return false;
+    if (rec.pending) return false;   // 等待卡没有动盈/条件单可推进
     var ks = data.klines || [];
     var changed = false;
+    /* 2.6.0：锚点从「下标」改成「时间戳」。
+       推进用的窗口恒定 TRACK_LIMIT 根、随时间往后滑；窗口滑一根，rec.markK 指向的
+       K 线就往回退一根。实测（26 只 ETF、30m、263 个建卡点、窗口恒 800 根）：
+         · bars = ks.length-1-startK **100% 冻在建卡当天的数**（时间单永不到期）
+         · markK 漂到窗口末尾 → refsFor 的「信号之后」过滤几乎筛掉所有笔 →
+           动盈变 null，条件单退回失效位（看着像「动盈不动了」）
+       有 markT 就每个窗口重新定位；老记录没有这个字段，仍按旧下标（宁可不给也不给错）。 */
+    var markK = CLScanner.resolveMarkK(ks, rec.markT, rec.markK);
+    var startK = markK;
+    /* 信号那根已经滑出窗口（持有超过 TRACK_LIMIT 根）→ markK 只代表「窗口起点」。
+       这种时候拿它回扫「有没有启动过」等于用一段不完整的行情下判断，
+       保留上次算出的值（那时窗口还是完整的）。 */
+    var slid = !!(rec.markT && CLScanner.idxOfT(ks, rec.markT) < 0);
     /* 动盈：refsFor 只认方向、不认信号 —— pickSignal 会随行情换靶子，
        跟着它走跟踪线就冻结了。1.8.0 起的口径，保留。 */
     var rr = CLScanner.refsFor(ks, res, rec.dir,
-                               rec.entry != null ? rec.entry : null, rec.markK);
-    if (CLTrack.advanceTrail(rec, rec.dir > 0 ? rr.trailLow : rr.trailHigh)) changed = true;
+                               rec.entry != null ? rec.entry : null, markK);
+    var trailMoved = CLTrack.advanceTrail(rec, rec.dir > 0 ? rr.trailLow : rr.trailHigh);
+    if (trailMoved) changed = true;
 
     var atr20 = (window.CLIndicators && window.CLIndicators.atr)
       ? window.CLIndicators.atr(ks, 20) : null;
     if (atr20) rec.atr20 = atr20;
-    if (CLTrack.advanceCond(rec, atr20)) changed = true;
+    /* trailMoved 决定「已触发」要不要重新允许提醒：只有动盈上移才算新价位，
+       光 ATR 抖动不算（2.6.1，否则同一笔破位每轮都重报一次）。 */
+    if (CLTrack.advanceCond(rec, atr20, trailMoved)) changed = true;
 
-    var startK = rec.startK != null ? rec.startK : rec.markK;
     var bars = startK != null ? Math.max(0, ks.length - 1 - startK) : null;
-    var started = false;
-    if (startK != null && rec.entry != null && atr20) {
+    /* 已持有根数是时间量，只能增不能减（2.6.1）：数据源偶尔少给几根、或信号刚滑出
+       窗口（此时 markK=0，算出来的是窗口长度的下界），都不该让卡上的根数倒退。 */
+    if (bars != null && rec.bars != null && bars < rec.bars) bars = rec.bars;
+    var started = slid ? !!rec.started : false;
+    if (!slid && startK != null && rec.entry != null && atr20) {
       var thr = rec.dir > 0 ? rec.entry + 0.5 * atr20 : rec.entry - 0.5 * atr20;
       for (var i = Math.max(0, startK); i < ks.length; i++) {
         var c = ks[i].c != null ? ks[i].c : ks[i].close;
         if (rec.dir > 0 ? c >= thr : c <= thr) { started = true; break; }
       }
     }
-    if (CLTrack.advanceTimer(rec, { n: CLTrack.timerN(res.zhongshus), bars: bars, started: started }))
+    /* N 在第一次算定后不再重算（2.6.1）：N 来自「最近 3 个中枢均长」，而中枢随窗口
+       重算会变；2.6.0 起每 10 分钟算一次，318 张 30m 卡 × 前推 40 根里 N 变了 1230 次
+       （变小 187 次），出现 2 次「上限自己降到已持根数以下」凭空报时间单到期。
+       卡上第三句写的是当时的 N，就按那个 N 执行 —— 与失效位、入场价同为快照。 */
+    var timerN = rec.timerN != null ? rec.timerN : CLTrack.timerN(res.zhongshus);
+    if (CLTrack.advanceTimer(rec, { n: timerN, bars: bars, started: started }))
       changed = true;
+    trackSyncAt[data.period + '|' + data.code] = Date.now();
     if (changed) CLTrack.save(trackMap);
+    return changed;
+  }
+
+  /* ------------------------------------------------- 追踪状态独立推进（2.6.0）
+   * 修的是「推进绑在打开那只股的图上」：原先唯一调用点是 rebuild()，
+   * 于是同时追踪多只时，只有正在看的那只 condStop / 动盈 / 时间单计数会走，
+   * 其他几只全冻在上次打开它们时的值 —— 时间单永远不到期，条件单阈值恒为旧值。
+   * 现在按固定节奏遍历全部追踪股（不等任何图打开），判定逻辑一个字没动，
+   * 只是把「谁触发推进」从 UI 事件换成调度。
+   *
+   * 节奏：正常 10 分钟一轮；**这一轮没有任何状态变化就退到 30 分钟**
+   * （盘中大部分轮次是「还没出新 K 线」，没必要每 10 分钟去拉一遍）。
+   * 只在 app 可见时跑；取数失败不写时间戳，下一轮自然重试。
+   * 不读 sigCache：那儿的「无信号」是永久缓存，读它就永远等不到新结构。 */
+  var TRACK_SYNC_MS = 10 * 60 * 1000;
+  var TRACK_SYNC_QUIET_MS = 30 * 60 * 1000;
+  var trackSyncAt = {};      // '<period>|<code>' -> ms（内存，不落盘：重启后先算一遍更稳）
+  var trackSyncQuiet = {};   // '<period>|<code>' -> true = 上一轮无变化，退避到 30 分钟
+  var trackSyncBusy = {};    // '<period>|<code>' -> true = 这一轮还没回来，防重入
+
+  function trackSyncDue(code, rec, now) {
+    if (!rec || rec.pending) return false;              // 等待卡走 checkPendingUpgrade
+    var key = rec.period + '|' + code;
+    if (trackSyncBusy[key]) return false;
+    var at = trackSyncAt[key];
+    if (!at) return true;
+    return (now - at) >= (trackSyncQuiet[key] ? TRACK_SYNC_QUIET_MS : TRACK_SYNC_MS);
+  }
+
+  /** 遍历全部追踪股推进一次。force=true 跳过时间闸（测试/手动）。返回完成数。 */
+  function syncTrackStates(force) {
+    var codes = Object.keys(trackMap);
+    if (!codes.length || !panel) return Promise.resolve(0);   // onResume 可能早于面板就绪
+    var now = Date.now();
+    var todo = codes.filter(function (code) {
+      return force ? (trackMap[code] && !trackMap[code].pending) : trackSyncDue(code, trackMap[code], now);
+    });
+    if (!todo.length) return Promise.resolve(0);
+    /* 每轮上限：切回 App 时可能十几只同时到期，一口气全拉会撞数据源限流 ——
+       拿不到数就等于这一轮没盯（还没时间戳，下一轮又重来）。按「最久没算过的优先」
+       排队，一轮最多 MAX_PER_ROUND 只，其余的下一轮自然轮到（算过的那批会被排到后面）。 */
+    var MAX_PER_ROUND = 12;
+    if (todo.length > MAX_PER_ROUND) {
+      todo.sort(function (a, b) {
+        var ra = trackMap[a], rb = trackMap[b];
+        return (trackSyncAt[ra.period + '|' + a] || 0) - (trackSyncAt[rb.period + '|' + b] || 0);
+      });
+      todo = todo.slice(0, MAX_PER_ROUND);
+    }
+    var st = panel.getState();
+    var prices = {}, done = 0, idx = 0, CONC = 2;   // 并发压到 2，别把数据源打爆
+
+    function worker() {
+      if (idx >= todo.length) return Promise.resolve();
+      var code = todo[idx++];
+      var rec = trackMap[code];
+      if (!rec) return worker();
+      var key = rec.period + '|' + code;
+      trackSyncBusy[key] = true;
+      return CLDataSource.getKlines(code, rec.period, TRACK_LIMIT, st.adjust)
+        .then(function (d) {
+          if (d) CLDataSource.withTimestamps(d);
+          var ks = (d && d.klines) || [];
+          if (!ks.length) return;
+          var res = ChanEngine.analyze(ks, st.params);
+          var ch = advanceTrackState({ code: code, period: rec.period, klines: ks }, res);
+          trackSyncAt[key] = Date.now();
+          trackSyncQuiet[key] = !ch;
+          var c = ks[ks.length - 1].c;
+          if (c != null) prices[code] = c;   // 顺手当现价用：不在自选里的追踪股也能判条件单
+          done++;
+        })
+        .catch(function () { /* 取数失败：不写时间戳，下一轮重试 */ })
+        .then(function () { delete trackSyncBusy[key]; return worker(); });
+    }
+    var all = [];
+    for (var k = 0; k < CONC; k++) all.push(worker());
+    return Promise.all(all).then(function () {
+      if (done) {
+        applyTrackToViews();                       // 正在看的图立刻反映新阈值
+        renderWatchlist();
+        checkTrackAlerts(null, prices);            // 条件单/时间单判定
+      }
+      return done;
+    });
   }
 
   /* ------------------------------------------------- 30 分时机 + 日线反向（1.8.0→1.8.1）
@@ -1362,12 +1478,14 @@
   }
 
   /** 动态盯梢：现价触碰失效位/止盈位时提醒。priceOfCurrent 优先（实时 K 线收盘），
+   *  priceMap 次之（2.6.0 独立推进时顺手拿到的刚取的收盘价，覆盖不在自选里的追踪股），
    *  其余追踪标的用行情快照价。hit 只报一次，标记写回记录。 */
-  function checkTrackAlerts(priceOfCurrent) {
+  function checkTrackAlerts(priceOfCurrent, priceMap) {
     var changed = false;
     Object.keys(trackMap).forEach(function (code) {
       var rec = trackMap[code];
       var px = (code === current.code && priceOfCurrent != null) ? priceOfCurrent
+             : (priceMap && priceMap[code] != null) ? priceMap[code]
              : (quotes[code] && quotes[code].price != null ? quotes[code].price : null);
       if (px == null) return;
       var r = CLTrack.check(rec, px);
@@ -1384,7 +1502,9 @@
 
   /** 切回 app（onResume）时只拉追踪股的行情做一次检查 —— 防误触老规矩：
    *  一次批量请求只含追踪的几只，自选列表的行情仍走 10 分钟兜底节奏。
-   *  打开瞬间的跃迁（比如盘中破了失效位）直接进通知栏。 */
+   *  打开瞬间的跃迁（比如盘中破了失效位）直接进通知栏。
+   *  2.6.0：顺手把全部追踪股推进一遍（动盈/条件单/时间单），
+   *  这样「打开哪张图」不再决定谁的阈值会被更新。 */
   function refreshTracked() {
     var codes = Object.keys(trackMap);
     if (!codes.length) return Promise.resolve();
@@ -1394,7 +1514,8 @@
         if (m[c] && m[c].price != null) quotes[c] = m[c];
       });
       checkTrackAlerts();
-    }).catch(function () { /* 拿不到就算了，10 分钟兜底会再查 */ });
+    }).catch(function () { /* 拿不到就算了，10 分钟兜底会再查 */ })
+      .then(function () { return syncTrackStates(); });
   }
 
   /** 取消追踪 / 取消等待 */
@@ -1704,6 +1825,7 @@
       level: sig.level, type: sig.type, note: sig.note, confirmed: !!sig.confirmed,
       markK: sig.markK,       // 信号标记位：动盈只认这之后的回调笔（推进时要用）
       startK: sig.markK,      // 时间单从信号那根开始数「几根未启动」
+      markT: sig.t || null,   // 2.6.0：信号那根的时间戳 —— 窗口滑动后靠它重新定位下标
       entry: plan.entry, stop: plan.stop, stopRule: plan.stopRule,
       condStop: plan.condStop, atr20: plan.atr20,
       trail: plan.trail,
@@ -2129,7 +2251,9 @@
           if (o && o[EXTRA_KEY] === false) { extraOn = false; applyTrackToViews(); }
         });
         quoteTimer = setInterval(function () {
-          if (document.visibilityState === 'visible') refreshQuotes();  // 后台页不刷，省流量
+          if (document.visibilityState !== 'visible') return;   // 后台页不刷，省流量
+          refreshQuotes();     // 自选列表右侧涨跌幅
+          syncTrackStates();   // 2.6.0：追踪股的动盈/条件单/时间单独立推进（不等打开图）
         }, 600000);   // 10 分钟兜底刷新，日常看图直接刷新页面即可
         var fromUrl = new URLSearchParams(location.search).get('code');
         var initial = (fromUrl && /^\d{6}$/.test(fromUrl)) ? fromUrl : (watchlist[0] && watchlist[0].code);
@@ -2195,6 +2319,9 @@
     dsClear: function () { datasets = {}; },         // 测试/调试：只清多槽不重建（动态模拟 setup 用）
     reloadData: function () { datasets = {}; return rebuild(); },   // 测试/调试：强制重拉行情（动态模拟切换切片用）
     refreshTracked: refreshTracked,                  // onResume 链路；冒烟直接调它测「跃迁→通知」
+    /* 2.6.0：独立推进。force=true 跳过时间闸（冒烟/调试用），返回本轮推进完成的只数 */
+    syncTrackStates: function (force) { return syncTrackStates(force); },
+    trackSyncClear: function () { trackSyncAt = {}; trackSyncQuiet = {}; trackSyncBusy = {}; },
     trackSet: function (code, rec) {                 // 测试/调试：注入/移除一条追踪记录（通知冒烟用）
       if (rec) trackMap[code] = rec; else delete trackMap[code];
       CLTrack.save(trackMap);

@@ -177,11 +177,16 @@ group('advanceCond —— 条件单触发价 =（动盈已上移 ? 动盈 : 失�
 const ac = { dir: 1, stop: 10, trail: null, condStop: null, alertedStop: true };
 check('没动盈时按失效位：10 − 0.5×1 = 9.5',
       CLTrack.advanceCond(ac, 1) === true && near(ac.condStop, 9.5), ac);
-check('触发价变了 → 复位 alertedStop（新价位重新允许提醒）', ac.alertedStop === false, ac);
+check('2.6.1：只是触发价变了（ATR 微调）→ 不复位 alertedStop（否则同一笔破位反复提醒）',
+      ac.alertedStop === true, ac);
 check('同一个 ATR 再算一次 → 不算改动', CLTrack.advanceCond(ac, 1) === false, ac);
+check('2.6.1：ATR 抖一下（1 → 1.02）仍不复位，只是价位微调',
+      CLTrack.advanceCond(ac, 1.02) === true && near(ac.condStop, 9.49) && ac.alertedStop === true, ac);
 ac.trail = 11;
 check('动盈上移后按动盈算：11 − 0.5×1 = 10.5',
       CLTrack.advanceCond(ac, 1) === true && near(ac.condStop, 10.5), ac);
+check('动盈真的上移 → 才复位 alertedStop（新价位重新允许提醒）',
+      CLTrack.advanceCond(ac, 1.02, true) === true && ac.alertedStop === false, ac);
 const acS = { dir: -1, stop: 12, trail: null, condStop: null };
 check('空头对称：12 + 0.5×1 = 12.5',
       CLTrack.advanceCond(acS, 1) === true && near(acS.condStop, 12.5), acS);
@@ -204,6 +209,11 @@ check('N / bars / started 一起写回',
 check('值没变不算改动', CLTrack.advanceTimer(tm, { n: 30, bars: 12, started: false }) === false, tm);
 check('启动后 started 置位',
       CLTrack.advanceTimer(tm, { n: 30, bars: 13, started: true }) === true && tm.started === true, tm);
+check('2.6.1：已启动后再传 started:false 也不退回（ATR 放大不该让卡自己改口）',
+      CLTrack.advanceTimer(tm, { n: 30, bars: 14, started: false }) === true &&
+      tm.started === true, tm);
+check('2.6.1：N 不因中枢重算而漂移的接口行为 —— 传同一个 N 不算改动',
+      CLTrack.advanceTimer(tm, { n: 30, bars: 14, started: true }) === false, tm);
 
 group('check —— 盯梢判据：条件单触发 / 时间单到期（目标与动盈独立报警已废除）');
 const recC = { dir: 1, stop: 10, condStop: 9.5, timerN: 30, bars: 5, started: false, alertedStop: false };
