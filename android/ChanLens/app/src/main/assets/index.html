@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>缠论透镜</title>
+  <link rel="stylesheet" href="ui/panel.css">
+  <link rel="stylesheet" href="app/app.css">
+  <link rel="stylesheet" href="mobile/mobile.css">
+</head>
+<body>
+  <header class="app-bar">
+    <span id="logoBtn" class="app-logo" title="缠论实操速查（心法）· 点击查看">缠</span>
+    <span class="app-name">ChanLens 缠论透镜</span>
+
+    <div class="app-search">
+      <input id="search" type="text" autocomplete="off" placeholder="代码 / 拼音 / 汉字，如 600519">
+      <div id="suggest" class="app-suggest hidden"></div>
+    </div>
+
+    <div class="app-cur">
+      <span id="curName" class="app-cur-name">未选择标的</span>
+      <span id="curCode" class="app-cur-code"></span>
+    </div>
+
+    <div class="app-actions">
+      <!-- 图表类快捷操作（全览/重算/切换…）由 CLPanel.CHART_ACTIONS 渲染。
+           手机上 .app-actions 是隐藏的，同一组操作在图表右上角悬浮按钮里；
+           这个容器存在的意义是让 id（如 klineBtn）在手机上也稳定存在。 -->
+      <span class="app-chart-tools"></span>
+      <span class="app-hint">Alt+↑/↓ 切换自选</span>
+    </div>
+  </header>
+
+  <div class="app-body">
+    <aside class="app-side">
+      <div class="app-side-head">
+        <span>自选股</span>
+        <span class="app-side-tools">
+          <!-- 动作按钮由 CLPanel.ACTIONS 渲染（见 app.js） -->
+        </span>
+      </div>
+      <ul id="watchlist" class="app-list"></ul>
+      <div id="sideTip" class="app-tip">点列表项切换标的；长按可移动/删除。</div>
+    </aside>
+    <main id="stage" class="app-stage"></main>
+  </div>
+
+  <div id="importModal" class="app-modal hidden">
+    <div class="app-modal-box">
+      <div class="app-modal-head">批量导入自选</div>
+      <textarea id="importText" spellcheck="false" rows="9"
+        placeholder="一行一个，或用逗号 / 空格 / 分号分隔，可混写名称：&#10;600519&#10;SH600036&#10;000001, 300750&#10;601318 中国平安"></textarea>
+      <div id="importPreview" class="app-modal-preview"></div>
+      <div class="app-modal-row">
+        <span class="app-hint">导入到分类</span>
+        <select id="importCat"></select>
+      </div>
+      <div class="app-modal-foot">
+        <span id="importStat" class="app-hint"></span>
+        <button id="importCancel" class="cl-btn">取消</button>
+        <button id="importOk" class="cl-btn cl-primary">导入</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="delModal" class="app-modal hidden">
+    <div class="app-modal-box">
+      <div class="app-modal-head">批量删除自选股</div>
+      <div class="app-modal-tip">勾选要删除的标的，确认后不可恢复。点分类可只勾该类（再点恢复全选），分类本身不会被删。</div>
+      <div id="delCatRow" class="app-del-cats"></div>
+      <div id="delList" class="app-modal-list"></div>
+      <div class="app-modal-foot">
+        <span id="delStat" class="app-hint"></span>
+        <button id="delToggle" class="cl-btn">全不选</button>
+        <button id="delCancel" class="cl-btn">取消</button>
+        <button id="delOk" class="cl-btn cl-primary">删除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右键菜单容器。手机上没有右键，由 mobile/cats.js 把「长按」映射成
+       contextmenu 事件来触发；app.js 的 showCtx() 直接操作这个节点，
+       没有它会在长按的瞬间抛错 -->
+  <div id="ctxMenu" class="app-ctx hidden"></div>
+
+  <!-- 分类命名弹层。结构与插件 app.html 保持一致，好让 app.css 的样式直接生效；
+       app.js 里的 askCatName() 强依赖这几个 id，缺一个就会抛错 -->
+  <div id="catModal" class="app-modal hidden">
+    <div class="app-modal-box app-modal-narrow">
+      <div id="catModalHead" class="app-modal-head">新建分类</div>
+      <input id="catName" type="text" maxlength="16" spellcheck="false"
+        placeholder="分类名，如 核心池 / 观察池">
+      <div class="app-modal-foot">
+        <span id="catErr" class="app-hint"></span>
+        <button id="catCancel" class="cl-btn">取消</button>
+        <button id="catOk" class="cl-btn cl-primary">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="mantraModal" class="app-modal hidden">
+    <div class="app-modal-box app-mantra">
+      <div class="app-modal-head">缠论实操速查 · 心法</div>
+      <div class="app-mantra-body"></div>
+      <div class="app-modal-foot">
+        <span class="app-hint">时刻牢记 · 防犹豫内耗</span>
+        <button id="mantraClose" class="cl-btn cl-primary">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1.6.0 缠论追踪 · 作战卡：长按自选列表项 → 追踪 → 三句话。
+       1.7.0：方向由信号自带（买点做多 / 卖点做空），trackDirRow 不再放方向 pill。
+       与插件 app.html 中的同名弹层结构一致，app.js 强依赖这些 id。 -->
+  <div id="trackModal" class="app-modal hidden">
+    <div class="app-modal-box app-track">
+      <div class="app-modal-head" id="trackHead">缠论追踪 · 作战卡</div>
+      <div id="trackDirRow" class="app-track-dir"></div>
+      <div id="trackBody" class="app-track-body"></div>
+      <div class="app-modal-foot">
+        <span class="app-hint">写下才许下单 · 参考非指令</span>
+        <!-- 2.5.0：已追踪的作战卡上多一个「重新追踪」= 重新取数、按当前结构重算一张新卡
+             （与取消追踪再追踪结果一致，但不先删记录）。只在 viewMode 显示。 -->
+        <button id="trackRetrack" class="cl-btn cl-warn" style="display:none">重新追踪</button>
+        <button id="trackCancel" class="cl-btn">取 消</button>
+        <button id="trackOk" class="cl-btn cl-primary">确认追踪</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 缠论心法弹层：点顶栏左上角的「缠」logo 打开。结构与插件 app.html 逐字一致，
+       好让 app.css 的 .app-mantra* 样式直接生效；app.js 强依赖这几个 id，缺一个就不绑定点击。
+       手机上没有 Esc 键，所以必须留着「点遮罩关闭」和「知道了」按钮。 -->
+
+  <!-- 1. 桥接垫片必须最先加载：接管 fetch、伪造 chrome.* -->
+  <script src="mobile/bridge.js"></script>
+
+  <!-- 2. 与浏览器插件完全相同的核心代码（由 tools/sync_web.py 同步） -->
+  <script src="core/indicators.js"></script>
+  <script src="core/chan.js"></script>
+  <script src="core/market.js"></script>
+  <script src="chart/renderer.js"></script>
+  <script src="chart/mergedview.js"></script>   <!-- 缠论K线视图，app.js 用它做显示层变换 -->
+  <script src="ui/panel.js"></script>
+  <script src="core/scanner.js"></script>
+  <script src="core/track.js"></script>   <!-- 1.6.0 缠论追踪：存储+三句话生成，纯函数 -->
+
+  <!-- 3. 外壳级改造，必须早于 app.js（它会在加载时立即创建面板）
+       mark.js 要排在 patch.js 之后：patch.js 先包一层 draw 负责算高度，
+       mark.js 再包一层补画标记线，于是补画落在原图绘制完成之后。 -->
+  <script src="mobile/patch.js"></script>
+  <script src="mobile/mark.js"></script>
+
+  <script src="content/datasource.js"></script>
+  <script src="app/mantra-content.js"></script>
+  <script src="app/app.js"></script>
+
+  <!-- 4. 抽屉 / 补名 / 手势，晚于 app.js -->
+  <script src="mobile/ui.js"></script>
+  <script src="mobile/names.js"></script>
+  <script src="mobile/touch.js"></script>
+  <!-- 长按映射成右键，给分类操作补上手机入口 -->
+  <script src="mobile/cats.js"></script>
+
+  <!-- 5. 全屏模式 + 悬浮按钮组，最后加载：
+       要包一层 ui.js 之后的 mark.js 三个入口来同步按钮状态，
+       也要等面板 DOM 就绪才能算清楚画布高度 -->
+  <script src="mobile/fullscreen.js"></script>
+  <!-- 右上角悬浮按钮可配置化（1.5.3），要等 fullscreen.js 建好 .cl-fab -->
+  <script src="mobile/quickbar.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+*.iml
+.gradle/
+local.properties
+.idea/
+.DS_Store
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# 签名密钥，别入库（丢了它就无法升级已安装的 App，务必自己备份）
+*.jks
+*.keystore
+
+# 冒烟测试产物
+tools/smoke_*.png

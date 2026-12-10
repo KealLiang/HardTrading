@@ -35,9 +35,30 @@
         v += (klines[j].v || 0);
         amt += (klines[j].a || 0);
       }
+      /* 2.6.3（显示层修正）：合并结果塌缩成一个点时，用被合并原始 K 的实际
+         覆盖面来画。缠论「向上取高高」遇到一字板 —— 当前 K 高=低、完全贴在
+         前一根顶端 —— low = max(prev.low, cur.low) 会被抬到 high，整根大阳线
+         塌成一个点。实测同星科技 301252 的 30m：12-09 那根吞 10 根、丢掉
+         43.35→52.63 共 9.28 元；11-24 同类，丢 7.08 元（都是 20% 涨停日）。
+         只改 mk（画图用的这份副本）的 h/l；res 里的分型/笔/中枢/买卖点
+         一律不动，判定结果与回测口径完全不变。吞 1 根的一字板不修正
+         （它本来就是一个价位）。 */
+      var h = m.high, l = m.low, fixed = false;
+      if (m.high === m.low && m.ei > m.si) {
+        for (var q = m.si; q <= m.ei; q++) {
+          var kq = klines[q];
+          if (!kq) continue;                       /* 索引与 klines 错位时不炸，退回原值 */
+          if (isFinite(kq.l) && kq.l < l) l = kq.l;
+          if (isFinite(kq.h) && kq.h > h) h = kq.h;
+        }
+        /* 全天一字板（原始覆盖也是一个点）不算修正，别给它挂标记 */
+        fixed = (h !== m.high || l !== m.low);
+      }
       mk.push({
         t: b.t, _t: b._t, _n: (m.ei - m.si + 1),   // _n = 这根缠论K线吞掉了几根原始K
-        o: a.o, c: b.c, h: m.high, l: m.low,
+        _fix: fixed,                               // _fix = 高低点被原始覆盖撑开过（仅显示层）
+        _sl: m.low, _sh: m.high,                   // 结构层的真实区间（塌缩时两点相等）
+        o: a.o, c: b.c, h: h, l: l,
         v: v, a: amt, pct: b.pct, turn: b.turn
       });
     }
