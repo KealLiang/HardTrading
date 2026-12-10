@@ -1,0 +1,377 @@
+/* ==========================================================================
+ * app.css —— App 外壳布局（扩展自己的页面，不存在第三方页面污染问题）
+ * ========================================================================== */
+html, body {
+  height: 100%;
+  margin: 0;
+  background: #f2f4f7;
+  color: #222;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------------ 顶栏 */
+.app-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: #1f2933;
+  color: #f4f6f8;
+  flex: none;
+}
+.app-bar .cl-btn { background: #2f3e4d; color: #e8edf2; border: 1px solid #46586a; }
+
+.app-logo {
+  width: 26px; height: 26px; border-radius: 7px;
+  background: #2b6cb0; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 600;
+  cursor: pointer; user-select: none; flex: none;
+  transition: transform .12s ease, box-shadow .12s ease, background .12s ease;
+}
+.app-logo:hover {
+  background: #3b82c4;
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3px rgba(91, 155, 213, .25);
+}
+.app-name { font-weight: 600; letter-spacing: .5px; }
+
+.app-search { position: relative; width: 320px; }
+.app-search input {
+  width: 100%; box-sizing: border-box;
+  padding: 6px 9px; border-radius: 6px;
+  border: 1px solid #46586a; background: #2b3743; color: #f4f6f8;
+  outline: none;
+}
+.app-search input:focus { border-color: #5b9bd5; }
+
+.app-suggest {
+  position: absolute; top: 32px; left: 0; right: 0;
+  background: #fff; color: #222;
+  border: 1px solid #d6dae0; border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.16);
+  max-height: 280px; overflow: auto; z-index: 50;
+}
+.app-suggest.hidden { display: none; }
+.app-suggest-item { padding: 6px 10px; cursor: pointer; display: flex; gap: 8px; }
+.app-suggest-item:hover, .app-suggest-item.active { background: #eaf2fb; }
+.app-suggest-item .code { color: #777; font-family: ui-monospace, Consolas, monospace; }
+.app-suggest-empty { padding: 8px 10px; color: #888; }
+
+.app-cur { display: flex; align-items: baseline; gap: 8px; margin-left: auto; }
+.app-cur-name { font-size: 15px; font-weight: 600; }
+.app-cur-code { color: #9fb0c0; font-family: ui-monospace, Consolas, monospace; }
+
+.app-actions { display: flex; align-items: center; gap: 8px; }
+.app-hint { color: #9fb0c0; font-size: 12px; }
+/* 顶栏右侧的图表类快捷操作（全览/重算/切换…）：深色底上换个配色，
+   放不下的收进「更多」浮层 —— 手机上整块 .app-actions 是隐藏的，
+   那边的同一组操作在图表右上角悬浮按钮里。 */
+.app-chart-tools { display: flex; align-items: center; gap: 6px; }
+.app-chart-tools .app-side-add {
+  background: #2b3743; color: #e8edf2; border-color: #46586a; padding: 3px 7px;
+}
+.app-chart-tools .app-side-add:hover { background: #37485a; }
+.app-more-wrap { position: relative; display: inline-flex; }
+.app-more {
+  font-size: 11px; color: #2b6cb0; cursor: pointer; padding: 2px 6px;
+  border-radius: 4px; border: 1px solid #cfe0f2; background: #f2f7fd;
+  white-space: nowrap; user-select: none;
+}
+.app-chart-tools .app-more {
+  background: #2b3743; color: #e8edf2; border-color: #46586a; padding: 3px 7px;
+}
+.app-chart-tools .app-more:hover { background: #37485a; }
+.app-more-panel {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 60;
+  display: flex; flex-direction: column; gap: 2px; min-width: 92px;
+  padding: 4px; background: #2b3743; border: 1px solid #46586a;
+  border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+}
+.app-more-panel.hidden { display: none; }
+.app-more-panel .app-side-add {
+  background: transparent; border-color: transparent; color: #e8edf2; text-align: left;
+}
+.app-more-panel .app-side-add:hover { background: #37485a; }
+
+/* ------------------------------------------------------------------ 主体 */
+.app-body { flex: 1; display: flex; min-height: 0; }
+
+.app-side {
+  width: 172px; flex: none;
+  background: #fff; border-right: 1px solid #e3e6ea;
+  display: flex; flex-direction: column; min-height: 0;
+}
+.app-side-head {
+  padding: 8px 12px 6px; font-weight: 600; color: #445; font-size: 13px;
+  border-bottom: 1px solid #eef1f4; background: #fafbfc;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+}
+.app-side-add {
+  font-weight: 400; font-size: 11px; color: #2b6cb0;
+  cursor: pointer; padding: 2px 6px; border-radius: 4px;
+  border: 1px solid #cfe0f2; background: #f2f7fd; white-space: nowrap;
+}
+.app-side-add:hover { background: #e3eefb; }
+.app-side-add.danger { color: #b02b2b; border-color: #f0d2d2; background: #fdf4f4; }
+.app-side-add.danger:hover { background: #f9e4e4; }
+/* 「− 自选」态：已在自选里，点击是移出（动作表现在统一由 CLPanel.ACTIONS 渲染成 span） */
+.app-side-add.on { background: #f3f3f3; color: #a33; border-color: #e0cccc; }
+.app-side-add.on:hover { background: #ececec; }
+.app-side-tools { display: flex; flex-wrap: wrap; gap: 4px 6px; font-weight: 400; width: 100%; justify-content: flex-end; margin-top: 3px; }
+.hidden { display: none !important; }
+
+/* 批量删除弹层：勾选列表 */
+.app-modal-tip { font-size: 12px; color: #888; margin-top: -4px; }
+/* 按分类快选：chips 一行放不下就换行，选不选不影响下面的勾选列表 */
+.app-del-cats { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px; }
+.app-dcat {
+  font-size: 12px; line-height: 1; padding: 7px 10px;
+  border: 1px solid #d0d7e2; border-radius: 14px;
+  background: #fff; color: #333; cursor: pointer; user-select: none;
+  white-space: nowrap;
+}
+.app-dcat:hover { border-color: #2b6cb0; color: #2b6cb0; }
+.app-dcat:active { background: #e6f0fa; }
+.app-modal-list {
+  max-height: 240px; overflow: auto;
+  border: 1px solid #e2e6eb; border-radius: 6px; padding: 4px 8px;
+}
+.app-modal-list label {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 4px; font-size: 12px; cursor: pointer;
+  border-bottom: 1px solid #f4f6f8;
+}
+.app-modal-list label:last-child { border-bottom: none; }
+.app-modal-list label:hover { background: #f6f9fc; }
+.app-modal-list .code {
+  color: #888; font-size: 11px;
+  font-family: ui-monospace, Consolas, monospace; margin-left: auto;
+}
+.app-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+.app-list li {
+  padding: 7px 12px; cursor: pointer;
+  border-bottom: 1px solid #f2f4f7;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.app-list li:hover { background: #f4f8fc; }
+.app-list li.active { background: #e6f0fa; box-shadow: inset 3px 0 0 #2b6cb0; }
+.app-list .nm { font-weight: 500; }
+.app-list .top { display: flex; align-items: center; gap: 4px; }
+
+/* 信号徽标：涨跌幅上方，买红卖绿；虚线=尚未确认（分型右侧可能修订） */
+.app-list .sig {
+  margin-left: auto; flex: none;
+  font-size: 10px; line-height: 1.5; padding: 0 4px;
+  border-radius: 3px; border: 1px solid transparent; white-space: nowrap;
+}
+.app-list .sig.buy { background: #fdeaea; color: #c0392b; border-color: #f3c9c5; }
+.app-list .sig.sell { background: #e7f6ec; color: #17804a; border-color: #bfe3cd; }
+/* 未确认：虚线用文字本色（红/绿），浅色边框在浅底上几乎看不见 */
+.app-list .sig.fresh {
+  border: 1px dashed currentColor;
+  background: transparent;
+}
+.app-list .sig.fresh.buy { background: #fdf3f2; }
+.app-list .sig.fresh.sell { background: #f2faf5; }
+/* 三买=回测唯一有统计优势的信号（1.9.0）：琥珀金高亮，压过 buy 底色 */
+.app-list .sig.prime {
+  background: #fff4d6; color: #9a5b0f; border-color: #e5c26a;
+  font-weight: 700;
+}
+.app-list .cd { color: #888; font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
+.app-list .row { display: flex; align-items: baseline; gap: 4px; }
+.app-list .pc {
+  margin-left: auto; font-size: 11px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.app-list .pc.up { color: #d0342c; }      /* 涨：红 */
+.app-list .pc.down { color: #1a9a4e; }    /* 跌：绿 */
+.app-list .pc.flat { color: #98a2ad; }
+.app-list .empty { padding: 12px; color: #999; text-align: center; }
+
+/* 分类（文件夹）分组头 */
+.app-list .grp {
+  padding: 6px 10px; cursor: pointer; user-select: none;
+  background: #f7f9fb; border-bottom: 1px solid #eef1f4;
+  display: flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 600; color: #55606d;
+}
+.app-list .grp:hover { background: #eef3f9; }
+.app-list .grp .grp-caret { width: 10px; color: #9aa7b4; font-size: 10px; }
+.app-list .grp .grp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-list .grp .grp-count {
+  margin-left: auto; font-weight: 400; font-size: 11px; color: #9aa7b4;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.app-list .grp.grp-active { color: #2b6cb0; box-shadow: inset 3px 0 0 #9dc2ea; }
+.app-list .grp.drop { background: #dbeafe; box-shadow: inset 0 0 0 1px #5b9bd5; }
+.app-list li.item { padding-left: 20px; }
+.app-list li.item.dragging { opacity: .45; }
+.app-list .cat-tag {
+  font-size: 10px; color: #7a8794; background: #f0f3f7;
+  border-radius: 3px; padding: 0 4px; margin-left: auto;
+}
+
+/* 右键菜单 */
+.app-ctx {
+  position: fixed; z-index: 2147483646; min-width: 132px;
+  background: #fff; border: 1px solid #dfe3e8; border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px 0;
+  font-size: 12px; color: #333;
+}
+.app-ctx-item { padding: 6px 14px; cursor: pointer; white-space: nowrap; }
+.app-ctx-item:hover { background: #eef4fb; }
+.app-ctx-item.danger { color: #b02b2b; }
+.app-ctx-item.danger:hover { background: #fdf0f0; }
+.app-ctx-item.disabled { color: #b6bec6; cursor: default; }
+.app-ctx-item.disabled:hover { background: transparent; }
+.app-ctx-sep { height: 1px; background: #eef1f4; margin: 4px 0; }
+
+/* 弹层里的表单行 */
+.app-modal-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.app-modal-row select {
+  flex: 1; border: 1px solid #d6dae0; border-radius: 6px;
+  padding: 5px 8px; font-size: 12px; font-family: inherit; outline: none; background: #fff;
+}
+.app-modal-row select:focus { border-color: #5b9bd5; }
+.app-modal-narrow { width: 320px; }
+.app-modal input[type=text] {
+  width: 100%; box-sizing: border-box;
+  border: 1px solid #d6dae0; border-radius: 6px;
+  padding: 7px 10px; font-size: 13px; font-family: inherit; outline: none;
+}
+.app-modal input[type=text]:focus { border-color: #5b9bd5; }
+.app-modal-list .cat { color: #9aa7b4; font-size: 11px; }
+.app-tip { padding: 8px 12px; color: #999; font-size: 11px; border-top: 1px solid #eef1f4; }
+
+.app-stage { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 8px; }
+
+/* 面板嵌入到 stage 之后补一个白底卡片 */
+.app-stage .cl-panel { background: #fff; }
+
+/* ------------------------------------------------------------ 批量导入弹层 */
+.app-modal {
+  position: fixed; inset: 0;
+  background: rgba(20, 26, 33, .42);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 2147483647;
+}
+.app-modal.hidden { display: none; }
+.app-modal-box {
+  width: 480px; max-width: calc(100vw - 40px);
+  background: #fff; border-radius: 10px;
+  box-shadow: 0 16px 48px rgba(0,0,0,.28);
+  padding: 14px 16px 12px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.app-modal-head { font-size: 14px; font-weight: 600; }
+.app-modal textarea {
+  width: 100%; box-sizing: border-box;
+  border: 1px solid #d6dae0; border-radius: 6px;
+  padding: 8px 10px; font-size: 12px; line-height: 1.6;
+  font-family: inherit; resize: vertical; outline: none;
+}
+.app-modal textarea:focus { border-color: #5b9bd5; }
+.app-modal-preview {
+  max-height: 150px; overflow: auto;
+  border: 1px dashed #dfe3e8; border-radius: 6px;
+  padding: 6px 8px; font-size: 12px; color: #555;
+  display: flex; flex-wrap: wrap; gap: 4px 6px;
+}
+.app-modal-preview .tag {
+  padding: 2px 7px; background: #eef4fb; border-radius: 10px;
+  border: 1px solid #d8e6f5;
+}
+.app-modal-preview .tag.bad {
+  background: #fdf1f1; border-color: #f3d4d4; color: #a33;
+}
+.app-modal-foot {
+  display: flex; align-items: center; gap: 8px; justify-content: flex-end;
+}
+.app-modal-foot .app-hint { margin-right: auto; }
+.cl-btn.cl-primary { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
+.cl-btn.cl-primary:hover { background: #1d4e8f; }
+/* 2.5.0：黄色动作按钮（作战卡「重新追踪」）—— 与蓝色主按钮区分 */
+.cl-btn.cl-warn { background: #fbe9c4; color: #7a5314; border-color: #e0c184; font-weight: 600; }
+.cl-btn.cl-warn:hover { background: #f7dfa8; }
+/* − 自选：当前标的已在列表里，按钮呈「可移出」态（灰底红字，视觉弱于新增） */
+.cl-btn.on { background: #f3f3f3; color: #a33; border-color: #e0cccc; }
+
+/* ------------------------------------------------------- 缠论心法弹层 */
+.app-modal-box.app-mantra {
+  width: 660px; max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 48px);
+  padding: 14px 18px 12px;
+}
+.app-mantra-body {
+  overflow: auto; flex: 1 1 auto; min-height: 0;
+  font-size: 12.5px; line-height: 1.75; color: #333;
+  padding-right: 6px;
+}
+.app-mantra-body h3 {
+  margin: 14px 0 6px; font-size: 13.5px; color: #1d4e8f;
+  padding-left: 8px; border-left: 3px solid #2b6cb0;
+}
+.app-mantra-body .m-callout {
+  background: #eef4fb; border: 1px solid #d8e6f5; border-radius: 8px;
+  padding: 8px 12px; margin-bottom: 4px; color: #2a3a4a;
+}
+.app-mantra-body .m-sub { margin: 2px 0 4px; color: #888; font-size: 12px; }
+.app-mantra-body .m-note {
+  margin: 6px 0 0; padding: 6px 10px;
+  background: #faf6ec; border: 1px solid #efe4c8; border-radius: 6px;
+  color: #6b5b2e; font-size: 12px;
+}
+.app-mantra-body ul, .app-mantra-body ol { margin: 4px 0; padding-left: 20px; }
+.app-mantra-body li { margin: 3px 0; }
+.app-mantra-body .m-blank {
+  display: inline-block; min-width: 44px;
+  border-bottom: 1px solid #b8c2cc; color: #b8c2cc;
+  text-align: center; font-size: 11px;
+}
+.app-mantra-body .m-table {
+  width: 100%; border-collapse: collapse; margin: 4px 0; font-size: 12px;
+}
+.app-mantra-body .m-table th, .app-mantra-body .m-table td {
+  border: 1px solid #e3e6ea; padding: 5px 8px; text-align: left; vertical-align: top;
+}
+.app-mantra-body .m-table th { background: #f4f7fa; color: #445; font-weight: 600; white-space: nowrap; }
+.app-mantra-body .m-table td:first-child { text-align: center; color: #2b6cb0; font-weight: 600; }
+.app-mantra-body .m-ban li { color: #8a2f2f; }
+/* 收尾金句：2.0.0 起改暖棕金调 —— 原来用 #2b6cb0 渐变，和底部「知道了」
+   主按钮（同色）撞在一起，看不出这是"金句"还是"另一个按钮"。 */
+.app-mantra-body .m-heart {
+  margin-top: 16px; padding: 12px 14px;
+  background: linear-gradient(135deg, #3d3730, #241f1a);
+  border-left: 3px solid #c9a86a;
+  color: #f6efe3; border-radius: 8px;
+  font-size: 14px; text-align: center; letter-spacing: .5px;
+}
+
+/* ==== 1.6.0 缠论追踪 · 作战卡 ==== */
+.app-track { max-width: 520px; }
+.app-track-dir { display: flex; gap: 10px; margin: 10px 0 6px; }
+.app-track-dir .cl-pill { padding: 5px 16px; font-size: 13px; }
+.app-track-dir .cl-pill[data-dir="1"].cl-on { background: #fdeeee; border-color: #d98b8b; color: #a03030; font-weight: 600; }
+.app-track-dir .cl-pill[data-dir="-1"].cl-on { background: #eaf5ee; border-color: #7fbd93; color: #1e6e3c; font-weight: 600; }
+.app-track-body { margin: 8px 0 4px; }
+.app-track-body .tk-meta { font-size: 12px; color: #667; margin-bottom: 8px; line-height: 1.6; }
+.app-track-body .tk-meta b.up { color: #a03030; }
+.app-track-body .tk-meta b.dn { color: #1e6e3c; }
+.app-track-body ol { margin: 0; padding-left: 20px; }
+.app-track-body ol li { margin: 7px 0; font-size: 13px; line-height: 1.55; }
+.app-track-body ol li b { color: #1b4f86; }
+.app-track-body .tk-warn { margin-top: 8px; font-size: 12px; color: #a06a10; background: #fdf6e8; border: 1px solid #ecd9b0; border-radius: 6px; padding: 6px 10px; }
+.app-track-body .tk-empty { font-size: 13px; color: #8a6d3b; background: #fdf6e8; border-radius: 6px; padding: 10px 12px; line-height: 1.6; }
+/* 1.6.0 追踪徽标：与信号徽标同排，紫色调区分「追踪」与「信号」 */
+.sig.track { background: #efe9f7; color: #5b3a8e; border: 1px solid #c9b3e8; }
+/* 2.1.0 等待卡徽标：还没有方向，用虚线中性色，避免看成「已建卡」 */
+.sig.track.pending { background: #f2f0f5; color: #6b6478; border: 1px dashed #c3bccd; }
+/* 2.2.0 回抽中：等待卡下位状态 —— 已有作废线与挂单价，是「有东西可做」的等待 */
+.sig.track.pending.cand { background: #fdf3e3; color: #8a5a1f; border: 1px dashed #dcb878; }

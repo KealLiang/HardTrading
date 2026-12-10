@@ -1,0 +1,670 @@
+/* ==========================================================================
+ * mobile.css —— 手机端布局
+ *
+ * 原布局是 PC 三栏（自选 172px + 图表 + 参数 288px），手机竖屏放不下。
+ * 这里全部用「覆盖 + 抽屉」解决，不碰 app.css / panel.css 的原始规则：
+ *   - 自选股    -> 左抽屉
+ *   - 参数面板  -> 右抽屉
+ *   - 图表      -> 撑满剩余空间（高度由 patch.js 的 fitCanvas 计算）
+ * ========================================================================== */
+
+/* ---------------------------------------------------------------- 全局 */
+html, body.cl-mobile {
+  overscroll-behavior: none;
+  overflow: hidden;
+}
+
+.cl-mobile {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------------------------------------------------------------- 顶栏 */
+.cl-mobile .app-bar {
+  padding: 6px 8px;
+  padding-top: calc(6px + env(safe-area-inset-top, 0px));
+  gap: 6px;
+  flex-wrap: nowrap;
+  flex: none;
+}
+
+/* 「缠」字 logo 是心法弹层的唯一入口，手机上必须够大够好点。
+   app.css 里已有 hover 效果，触屏没有 hover，补一个按下反馈。 */
+.cl-mobile .app-logo {
+  width: 30px; height: 30px; font-size: 15px; flex: none;
+  border-radius: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+.cl-mobile .app-logo:active { background: #3b82c4; transform: scale(1.08); }
+.cl-mobile .app-name { display: none; }
+.cl-mobile .app-cur { display: none; }
+.cl-mobile .app-hint { display: none; }
+.cl-mobile .app-actions { display: none; }        /* 按钮已搬进左抽屉 */
+
+.cl-mobile .app-search {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.cl-mobile .app-search input {
+  min-height: 34px;
+  font-size: 14px;                                 /* 防止 iOS/WebView 聚焦时自动放大 */
+}
+
+.mb-btn {
+  flex: none;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #46586a;
+  background: #2b3743;
+  color: #e8edf2;
+  font-size: 13px;
+  line-height: 1;
+  font-family: inherit;
+}
+.mb-btn:active { background: #3a4a58; }
+
+/* ---------------------------------------------------------------- 主体 */
+.cl-mobile .app-body {
+  position: relative;
+  overflow: hidden;
+}
+
+.cl-mobile .app-stage {
+  padding: 4px;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------ 左抽屉：自选 */
+.cl-mobile .app-side {
+  position: fixed;
+  left: 0;
+  top: var(--cl-bar-h, 52px);
+  bottom: 0;
+  width: 78%;
+  max-width: 300px;
+  z-index: 900;
+  transform: translateX(-100%);
+  transition: transform .22s ease;
+  box-shadow: 2px 0 12px rgba(0, 0, 0, .18);
+}
+.cl-mobile.cl-drawer-left .app-side { transform: translateX(0); }
+
+.mb-side-tools {
+  position: relative;
+  display: flex;
+  gap: 5px;
+  /* 永远一行：槽位最多 4 个，多出来的由 ui.js 收进「更多」 */
+  flex-wrap: nowrap;
+  align-items: stretch;
+  padding: 6px 8px;
+  border-bottom: 1px solid #eef1f4;
+  background: #fafbfc;
+}
+.mb-side-tools > .cl-btn,
+.mb-side-tools > .app-side-add {
+  display: inline-flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 12px;
+  padding: 4px 3px;
+  min-height: 30px;
+}
+.mb-side-tools > .app-side-add {
+  color: #2b6cb0;
+  cursor: pointer;
+}
+
+/* 「更多」浮层：槽位超过 4 个时，第 4 个位置换成它，其余操作收进下拉 */
+.mb-more.open { background: #e3eefb; }
+.mb-more-panel {
+  position: absolute;
+  right: 8px;
+  top: calc(100% - 3px);
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 130px;
+  padding: 6px;
+  border: 1px solid #dbe2ea;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .16);
+}
+.mb-more-panel .cl-btn,
+.mb-more-panel .app-side-add {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 6px 10px;
+  min-height: 32px;
+}
+
+.cl-mobile .app-list li { padding: 11px 14px; }
+.cl-mobile .app-list li.active { background: #eef4fb; }
+
+/* ------------------------------------------------------------ 右抽屉：参数 */
+.cl-mobile .cl-side {
+  position: fixed;
+  right: 0;
+  top: var(--cl-bar-h, 52px);
+  bottom: 0;
+  /* 不要铺满全屏：右侧留一条遮罩，方便点空白处收起抽屉 */
+  width: 80%;
+  max-width: 320px;
+  flex: none;
+  z-index: 900;
+  transform: translateX(100%);
+  transition: transform .22s ease;
+  box-shadow: -2px 0 12px rgba(0, 0, 0, .18);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.cl-mobile.cl-drawer-right .cl-side { transform: translateX(0); }
+
+/* ---------------------------------------------------------------- 遮罩 */
+.cl-scrim {
+  position: fixed;
+  left: 0; top: 0; right: 0; bottom: 0;
+  background: rgba(15, 20, 26, .45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s ease;
+  z-index: 880;
+}
+.cl-mobile.cl-drawer-left .cl-scrim,
+.cl-mobile.cl-drawer-right .cl-scrim {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ---------------------------------------------------------------- 图表区 */
+.cl-mobile .cl-root.cl-embedded { height: 100%; }
+
+.cl-mobile .cl-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cl-mobile .cl-head {
+  padding: 6px 8px;
+  gap: 6px;
+}
+/* 头部布局重排：第一行「标的名 + 前复权」，第二行周期标签独占满宽。
+ * 不这么拆的话，周期标签会被股票名和前复权挤到只剩百来像素，
+ * 8 个周期看不全、当前周期还会被裁掉。 */
+.cl-mobile .cl-title { display: none; }            /* 标题让位 */
+.cl-mobile .cl-spacer { display: none; }           /* 不再需要它把标签推到右边 */
+.cl-mobile .cl-sub {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 周期标签：单行、满宽，必要时横向滚动（8 个周期在 360dp 以上机型可全放下） */
+.cl-mobile .cl-tabs {
+  order: 9;                                        /* 排到「前复权」后面，独占一行 */
+  flex: 1 1 100%;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.cl-mobile .cl-tabs::-webkit-scrollbar { display: none; }
+/* 收紧内边距，让 8 个周期在一行里放全 —— 宁可标签窄一点，
+   也不能把「当前周期」挤出可视区（那等于看不出来现在是哪个级别） */
+.cl-mobile .cl-tab {
+  flex: none;
+  padding: 6px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+}
+
+/* 顶栏已有「全览」，面板头里重复的那个隐掉 */
+.cl-mobile .cl-head .cl-btn { display: none; }
+
+/* 单图模式下周期由顶部标签页控制，这一行选择器是冗余的 */
+.cl-mobile .cl-main > .cl-row { display: none; }
+
+.cl-mobile .cl-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.cl-mobile .cl-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 4px;
+}
+
+.cl-mobile .cl-chart {
+  width: 100% !important;
+  display: block;
+  touch-action: none;                              /* 手势交给 touch.js */
+}
+
+/* ------------------------------------------------------------ 参数行开关
+ * 原实现用 pill.style.float = 'right' 定位布尔开关。窄屏下这个浮动会跑出
+ * 父块、压住相邻参数（桌面端宽所以看不出来）。改成绝对定位钉在右上角，
+ * 并给标签行留出右侧空间，避免数值和开关叠在一起。
+ *
+ * 这里的 min-height 是给布尔参数兜底的：开关一旦脱离文档流，参数块会塌成
+ * 一行文字高（约 18px），34px 的开关就会漏出来压住下一个参数。带滑杆/下拉
+ * 的参数本身高于 40px，这条 min-height 对它们没有副作用。
+ */
+.cl-mobile .cl-param {
+  position: relative;
+  min-height: 40px;
+}
+.cl-mobile .cl-param > .cl-pill {
+  float: none !important;                          /* 覆盖 panel.js 写的内联样式 */
+  position: absolute;
+  right: 0;
+  top: 3px;
+}
+.cl-mobile .cl-param-head { padding-right: 58px; }
+
+/* -------------------------------------------------------- 触控友好尺寸 */
+.cl-mobile .cl-btn { min-height: 34px; }
+.cl-mobile .cl-side select { min-height: 34px; }
+.cl-mobile input[type=range] { height: 34px; }
+.cl-mobile .cl-pill { padding: 7px 10px; }
+.cl-mobile .cl-status { padding: 6px 10px; }
+
+/* ---------------------------------------------------------------- 弹层 */
+.cl-mobile .app-modal-box {
+  width: 92%;
+  max-width: 92%;
+  max-height: 82vh;
+  overflow: auto;
+}
+.cl-mobile .app-modal textarea { font-size: 14px; }
+
+/* ================================================================ 横屏
+ * 手机横屏的屏高只有 400dp 上下，竖屏那套「顶栏 + 两行面板头 + 三行状态」
+ * 会吃掉 43% 的屏高，图表只剩 212px（价格区间才 119px），根本没法看。
+ *
+ * 这里把三个控制区全部压成单行：
+ *     顶栏   46 -> 36      面板头 86 -> 36      状态 49 -> 20
+ * 图表能拿回约 100px，价格区间扩大 50% 左右。
+ *
+ * 用 orientation 而不是宽度断点：手机横屏 928dp 宽，和竖屏平板不好区分，
+ * 但「高比宽小」这个特征是手机横屏独有的。
+ */
+@media (orientation: landscape) {
+  /* 顶栏：控件压到 28px（仍大于 24px 的可点最小尺寸） */
+  .cl-mobile .app-bar {
+    padding: 4px 8px;
+    padding-top: calc(4px + env(safe-area-inset-top, 0px));
+    gap: 6px;
+  }
+  /* 以前这里把 logo 整个藏了给搜索框让位，但它是「缠论心法」的唯一入口。
+     横屏宽度本就充裕（800dp 起），缩到 26px、搜索框让出 10px 就够了。
+     全屏时顶栏整体隐藏 —— 那是真全屏，不给它开例外；要用心法退出全屏即可。 */
+  .cl-mobile .app-logo { width: 26px; height: 26px; font-size: 13px; }
+  .cl-mobile .app-search { flex: 0 1 190px; }
+  .cl-mobile .app-search input,
+  .cl-mobile .mb-btn { min-height: 28px; font-size: 12px; }
+
+  /* 面板头：标的 +「前复权」+ 周期标签 合并成一行。
+     竖屏时 .cl-tabs 靠 order:9 独占一行，这里把它放回「前复权」后面，
+     靠 nowrap 让三者并排。 */
+  .cl-mobile .cl-head {
+    flex-wrap: nowrap;
+    padding: 4px 8px;
+    gap: 8px;
+  }
+  .cl-mobile .cl-sub {
+    flex: 0 1 auto;
+    max-width: 34%;                                /* 长名字先让位给周期标签 */
+    font-size: 12px;
+  }
+  .cl-mobile .cl-tabs { order: 1; flex: 1 1 auto; }
+  .cl-mobile .cl-tab {
+    min-height: 28px;
+    padding: 4px 7px;
+    font-size: 12px;
+  }
+  .cl-mobile .cl-head select {
+    flex: none;
+    min-height: 28px;
+    height: 28px;
+    font-size: 12px;
+    padding: 0 4px;
+  }
+
+  /* 状态栏：压成一行。文案本身也由 patch.js 精简过（去掉「三图」等
+     PC 版描述），否则再窄也会被挤成两行。 */
+  .cl-mobile .cl-status {
+    padding: 3px 8px;
+    font-size: 11px;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 横屏竖屏都用得上的收尾：图表外侧留白也收一收 */
+  .cl-mobile .app-stage { padding: 2px; }
+  .cl-mobile .cl-main { padding: 2px; }
+}
+
+/* 极矮的横屏（分屏 / 小屏）再压一档：搜索框收成图标宽度 */
+@media (orientation: landscape) and (max-height: 380px) {
+  .cl-mobile .app-search { flex: 0 1 130px; }
+  .cl-mobile .cl-sub { font-size: 11px; }
+  .cl-mobile .cl-tab { padding: 3px 6px; }
+}
+
+/* ============================================================== 悬浮按钮
+ * 「标记 / 定位 / 删除 / 全屏」浮在图表右上角。
+ *
+ * 为什么用悬浮而不是塞进顶栏：顶栏横屏只有 38px 高，竖屏还得让位给搜索框，
+ * 再加 4 个按钮会挤爆；而悬浮用 position:fixed 不占任何布局高度 —— 这点在
+ * 横屏尤其关键，那 100 多 px 是要留给画布的。
+ *
+ * z-index 850 < 抽屉遮罩 880 < 抽屉 900：抽屉拉开时按钮被遮住，避免误触。
+ */
+.cl-fab {
+  position: fixed;
+  right: 8px;
+  top: calc(var(--cl-bar-h, 52px) + 10px);
+  z-index: 850;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.cl-fab-btn {
+  min-height: 30px;
+  min-width: 34px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, .26);
+  border-radius: 6px;
+  background: rgba(16, 22, 30, .58);
+  color: #eef3f8;
+  font-size: 12px;
+  line-height: 1;
+  font-family: inherit;
+}
+.cl-fab-btn:active { background: rgba(46, 60, 76, .85); }
+
+/* 横屏：竖排会压住右侧价格轴的刻度数字，改成横排挪到面板头那一行的右侧
+ * —— 那行右边本来就空着（周期标签只占左边 2/3），横排过去一点图都不挡。
+ * 竖屏 400px 宽放不下「标的名 + 8 个周期标签 + 4 个按钮」，所以竖屏保持竖排。 */
+@media (orientation: landscape) {
+  .cl-fab {
+    flex-direction: row;
+    align-items: center;
+    top: calc(var(--cl-bar-h, 46px) + 5px);
+  }
+  .cl-mobile.cl-fullscreen .cl-fab {
+    top: calc(5px + env(safe-area-inset-top, 0px));
+  }
+  /* 给横排按钮腾出右侧空间，别和周期标签叠在一起 */
+  .cl-mobile .cl-head { padding-right: 210px; }
+}
+
+/* 「定位 / 删除」只在有标记时才有意义，没标记时藏起来省地方 */
+.cl-fab-btn-only { display: none; }
+.cl-fab.cl-fab-marked .cl-fab-btn-only { display: block; }
+
+/* 1.5.3 右上角快捷可配置：不在配置里的按钮隐藏
+ * （!important 压过 .cl-fab-marked .cl-fab-btn-only 的 display:block） */
+.cl-fab-btn-off { display: none !important; }
+
+/* 设置面板「右上角」配置区：默认只显示一行摘要，展开后才是勾选列表。
+ * 刻意不做成一排 pill —— 那和下面「操作」区的按钮太像，会被当成重复控件。 */
+.cl-quick-sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 8px;
+  margin-bottom: 6px;
+  border: 1px solid #d3d8de;
+  border-radius: 6px;
+  background: #fafbfc;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cl-quick-sum .cl-caret { color: #7fb0e0; font-size: 11px; }
+
+.cl-quick-list { display: none; margin: 0 0 6px; }
+.cl-qitem, .cl-qreset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 4px;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cl-qitem .cl-qbox {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #b9c6d4;
+  border-radius: 4px;
+  background: #fff;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 15px;
+  text-align: center;
+  color: transparent;
+}
+.cl-qitem .cl-qbox::after { content: '\2713'; }            /* ✓ */
+.cl-qitem.cl-on .cl-qbox { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
+.cl-qreset { color: #7fb0e0; justify-content: flex-end; }
+.cl-fab-btn-danger {
+  color: #ffb2a4;
+  border-color: rgba(255, 140, 120, .42);
+}
+
+/* 取点模式：按钮高亮成标记线的橙色，同时给画布描一圈边 + 底部一行提示，
+ * 让用户知道"现在点图上是放标记，不是切光标"。 */
+.cl-fab-btn-armed {
+  background: #f0a020;
+  border-color: #f0a020;
+  color: #1a1205;
+  font-weight: 600;
+}
+.cl-fab-btn-armed:active { background: #d98c14; }
+
+.cl-mobile.cl-armed canvas.cl-chart {
+  outline: 2px solid #f0a020;
+  outline-offset: -2px;
+}
+
+.cl-arm-tip {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 900;
+  padding: 6px 14px;
+  border-radius: 15px;
+  background: rgba(240, 160, 32, .94);
+  color: #1a1205;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;             /* 别挡住底下的点击 */
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+}
+
+/* ================================================================ 全屏
+ * 顶栏和状态栏整个隐掉，面板头压缩成只剩周期标签的一行 —— 周期必须留着，
+ * 否则「换级别看同一个时间点」这个主要用法就没法操作了。
+ *
+ * 实测（小米 14，CSS px）：
+ *   竖屏 400×835   控制区 184 -> 34    画布 628 -> 793
+ *   横屏 851×345   控制区 105 -> 34    画布 222 -> 305
+ * 再叠加原生沉浸（隐掉系统状态栏/导航栏）横屏视口能到 400，画布约 360。
+ */
+.cl-mobile.cl-fullscreen .app-bar { display: none; }
+.cl-mobile.cl-fullscreen .cl-status { display: none; }
+
+.cl-mobile.cl-fullscreen .app-stage { padding: 0; }
+.cl-mobile.cl-fullscreen .cl-main { padding: 0 2px; }
+
+.cl-mobile.cl-fullscreen .cl-head {
+  padding: 2px 6px;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.cl-mobile.cl-fullscreen .cl-head select { display: none; }   /* 前复权先让位 */
+.cl-mobile.cl-fullscreen .cl-sub { font-size: 11px; flex: 0 1 auto; max-width: 30%; }
+.cl-mobile.cl-fullscreen .cl-tab {
+  min-height: 26px;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+
+/* 全屏后顶栏没了，按钮组跟到面板头下面。
+   只在竖屏用这个偏移 —— 横屏是横排、要贴到面板头那一行里，规则在上面的
+   横屏媒体查询里，这里若不限定方向会把它覆盖掉（同特异性、后者胜）。 */
+@media (orientation: portrait) {
+  .cl-mobile.cl-fullscreen .cl-fab {
+    top: calc(8px + env(safe-area-inset-top, 0px) + 32px);
+  }
+}
+
+/* ==========================================================================
+ * 自选股分类（插件 1.2.0 新增）
+ * 分组头、右键菜单、分类弹层 —— 全是插件那套代码渲染的，
+ * 这里只补手机上不够用的地方。
+ * ========================================================================== */
+
+/* --- 列表项：长按要当右键用，先把系统那套"选中文字/长按放大镜"关掉 --- */
+.cl-mobile .app-list li {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* 名称一行、代码+涨跌幅一行，手机上压紧一点 */
+.cl-mobile .app-list li.item { padding: 9px 12px; gap: 1px; }
+.cl-mobile .app-list .nm { font-size: 14px; }
+.cl-mobile .app-list .pc { font-size: 13px; font-weight: 600; }
+
+/* --- 信号徽标（扫信号结果）---
+ * 插件里是 10px 字、紧贴右端；手机上名称字号是 14px，徽标太小会看不见，
+ * 放大一档并给左侧留出间距，避免长名字把它挤没。 */
+.cl-mobile .app-list .sig {
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 0 5px;
+  margin-left: 8px;
+  border-radius: 4px;
+}
+
+/* --- 分组头改回横排 ---
+ * 插件 app.css 里 `.app-list li` 是 flex column（那是给普通项的"名称/代码"
+ * 两行用的），而 `.app-list .grp` 只覆盖了 display 没覆盖 flex-direction，
+ * 于是 `.grp` 继承了 column —— 箭头被挤到名字上面、整块撑成三层。
+ * 用 li.grp 提高特异性盖掉它（插件里同样存在，但改上游会被同步覆盖）。 */
+.cl-mobile .app-list li.grp {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.cl-mobile .app-list li.grp .grp-caret { width: 12px; font-size: 10px; }
+.cl-mobile .app-list li.grp .grp-name { flex: 0 1 auto; min-width: 0; }
+.cl-mobile .app-list li.grp .grp-count { margin-left: auto; }
+.cl-mobile .app-list li.grp.grp-active { background: #eaf2fb; }
+
+/* --- 右键菜单：手机上触控目标要够大，插件里是 6px 内边距（≈28px 高）太小 --- */
+.cl-mobile .app-ctx {
+  min-width: 168px;
+  font-size: 13px;
+  padding: 5px 0;
+  border-radius: 8px;
+}
+.cl-mobile .app-ctx-item { padding: 12px 16px; }
+
+/* --- 分类命名弹层：手机上窄一点、字号大一点 --- */
+.cl-mobile .app-modal-narrow { width: calc(100vw - 56px); }
+.cl-mobile .app-modal input[type=text] { font-size: 15px; padding: 9px 10px; }
+.cl-mobile .app-modal-row { font-size: 13px; }
+.cl-mobile .app-modal-row select { padding: 6px 8px; font-size: 13px; }
+/* 弹层里的按钮也要够大 */
+.cl-mobile .app-modal-foot .cl-btn { min-height: 36px; padding: 0 14px; }
+
+/* --- 缠论心法弹层 ---
+ * PC 版宽 660px、字号 12.5px，在 375px 宽的手机上文字会被挤成一团、
+ * 心法那张三列表格还会横向溢出看不见第三列。这里：
+ *   1) 弹层吃满屏幕宽度（只留 24px 边距），高度留到 88vh
+ *   2) 正文字号提到 14px —— 这条是要反复读的纪律清单，看清比多装几行重要
+ *   3) 表格缩一号 + 允许横向滚动，别被 nowrap 的标题撑爆
+ *   4) 底部「知道了」按钮单独放大，拇指一勾就走
+ */
+.cl-mobile .app-modal-box.app-mantra {
+  width: auto;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 32px);
+  padding: 12px 12px 8px;
+}
+.cl-mobile .app-mantra-body {
+  font-size: 14px;
+  line-height: 1.72;
+  padding-right: 4px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.cl-mobile .app-mantra-body h3 { font-size: 15px; margin: 16px 0 6px; }
+.cl-mobile .app-mantra-body .m-callout { font-size: 13.5px; padding: 10px 12px; }
+.cl-mobile .app-mantra-body .m-sub,
+.cl-mobile .app-mantra-body .m-note,
+.cl-mobile .app-mantra-body ul li,
+.cl-mobile .app-mantra-body ol li { font-size: 13px; }
+.cl-mobile .app-mantra-body .m-blank { min-width: 40px; }
+/* 表格 11.5px 是窄屏下能塞进三列的最小可读字号，超了就让 body 横向滚 */
+.cl-mobile .app-mantra-body .m-table { font-size: 11.5px; margin: 6px 0; }
+.cl-mobile .app-mantra-body .m-table th,
+.cl-mobile .app-mantra-body .m-table td { padding: 4px 5px; }
+.cl-mobile .app-mantra-body .m-heart { font-size: 15px; padding: 14px 12px; margin-top: 18px; }
+/* 手机上把「时刻牢记」那行提示和按钮拆成两行，按钮独占满宽，拇指一勾就走 */
+.cl-mobile #mantraModal .app-modal-foot { flex-wrap: wrap; padding-top: 10px; }
+.cl-mobile #mantraClose { min-height: 42px; width: 100%; font-size: 15px; margin-top: 6px; }
+
+/* 横屏：心法是纪律清单，不是在刷网页。整宽 800+px 一行要五十几个字，
+   读着串行还找不着行，收窄居中。平板竖屏同理（那里宽度也够宽）。 */
+@media (orientation: landscape) {
+  .cl-mobile .app-modal-box.app-mantra { max-width: 620px; }
+}
+@media (orientation: portrait) and (min-width: 560px) {
+  .cl-mobile .app-modal-box.app-mantra { max-width: 560px; }
+}

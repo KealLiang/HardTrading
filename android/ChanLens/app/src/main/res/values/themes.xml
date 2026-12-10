@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 使用系统 Material 主题，不引入 androidx，依赖最少。
+         界面是深色盘面，所以基底也用深色：否则参数面板里点 <select> 弹出的
+         系统选择器、Toast 等系统控件会是浅色，在深色界面上很突兀。 -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/brand_dark</item>
+        <item name="android:statusBarColor">@color/brand_dark</item>
+        <item name="android:navigationBarColor">@color/brand_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/brand_blue</item>
+    </style>
+</resources>

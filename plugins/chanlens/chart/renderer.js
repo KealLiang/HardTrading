@@ -257,12 +257,28 @@
       for (var m = r.i0; m <= r.i1; m++) {
         var km = ks[m];
         var ytm = this.priceY(km.h), ybm = this.priceY(km.l);
+        var w = Math.max(1, bw);
+        var xm = this.x(m) - w / 2;
+        var hh = Math.max(1, ybm - ytm);
         ctx.fillStyle = 'rgba(100,130,170,0.28)';
         ctx.strokeStyle = '#7a93b5';
-        var w = Math.max(1, bw);
-        ctx.fillRect(this.x(m) - w / 2, ytm, w, Math.max(1, ybm - ytm));
         ctx.lineWidth = 1;
-        ctx.strokeRect(this.x(m) - w / 2, ytm, w, Math.max(1, ybm - ytm));
+        ctx.fillRect(xm, ytm, w, hh);
+        if (km._fix) {
+          /* 2.6.3：这根的高低点是「被合并原始 K 的包络」，不是结构值 —— 画成虚线框，
+             中间那段实心条才是结构里真实存在的区间（塌缩才会走到这里，通常是一个点）。
+             看图时别把虚线框当成"价格到过这里"，条件单/失效位穿的是虚线不是实价。 */
+          ctx.save();
+          ctx.setLineDash([3, 2]);
+          ctx.strokeRect(xm, ytm, w, hh);
+          ctx.restore();
+          var ys = this.priceY(km._sh != null ? km._sh : km.h);
+          var yb = this.priceY(km._sl != null ? km._sl : km.l);
+          ctx.fillStyle = 'rgba(100,130,170,0.8)';
+          ctx.fillRect(xm, ys, w, Math.max(2, yb - ys));
+        } else {
+          ctx.strokeRect(xm, ytm, w, hh);
+        }
       }
       return;
     }
@@ -681,7 +697,7 @@
     // 浮动信息条
     var lines = this._mergedBars ? [
       fmtTime(k.t, this.data.period),
-      '缠论K线  区间 ' + fmtPrice(k.l) + ' ~ ' + fmtPrice(k.h),
+      '缠论K线  区间 ' + fmtPrice(k.l) + ' ~ ' + fmtPrice(k.h) + (k._fix ? '（原始覆盖）' : ''),
       '量 ' + fmtVol(k.v) + (k._n > 1 ? '  （合并 ' + k._n + ' 根原始K）' : '')
     ] : [
       fmtTime(k.t, this.data.period),
