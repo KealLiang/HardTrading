@@ -415,6 +415,37 @@
     setStatus('已从自选删除 ' + (w.name || w.code));
   }
 
+  /* ---------------------------------------------------------- 复制代码到剪贴板
+   * 需求：从自选分类里把代码拿出来（导入 → 分析 → 复制走 → 删除）。
+   * 格式固定为「纯代码、一行一个」，可直接粘回「批量导入」或别的软件。
+   * 扩展页是 secure context，有用户手势时 clipboard.writeText 一般直接成功；
+   * 被拒时退回 execCommand，两条都失败才报错，不静默假成功。 */
+  function copyCodes(codes, msg, onDone) {
+    var list = (codes || []).filter(Boolean);
+    if (!list.length) return false;
+    var text = list.join('\n');
+    var report = function (ok) {
+      if (onDone) onDone(ok, list.length);
+      else panel.setStatus(ok ? (msg || ('已复制 ' + list.length + ' 只代码')) : '复制失败：浏览器拒绝了剪贴板写入');
+    };
+    var fallback = function () {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      report(ok);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { report(true); }, fallback);
+    } else fallback();
+    return true;
+  }
+
   /* ------------------------------------------------------------- 右键菜单 */
   var ctxEl = document.getElementById('ctxMenu');
   function showCtx(e, entries) {
@@ -497,6 +528,12 @@
       gh.addEventListener('contextmenu', function (e) {
         e.preventDefault();
         var ents = [
+          { label: '复制该分类代码（' + items.length + ' 只）', disabled: !items.length,
+            fn: function () {
+              copyCodes(items.map(function (w) { return w.code; }),
+                        '已复制「' + c.name + '」' + items.length + ' 只代码');
+            } },
+          { sep: true },
           { label: '新建分类…', fn: function () { newCat(); } }
         ];
         if (c.id !== UNCAT) {
@@ -712,6 +749,18 @@
     /* delBtn 的点击走 runAction('del')，这里只绑弹层内的按钮 */
     document.getElementById('delCancel').addEventListener('click', closeDel);
     document.getElementById('delOk').addEventListener('click', doDelete);
+    /* 复制已选：只读勾选，不改自选数据，弹层保持打开（复制完还能继续删或取消）。
+       安卓 assets 里没有 #delCopy，取不到就跳过，不抛错。 */
+    var delCopyBtn = document.getElementById('delCopy');
+    if (delCopyBtn) delCopyBtn.addEventListener('click', function () {
+      var codes = pickedCodes();
+      if (!codes.length) { delStatEl.textContent = '没有勾选任何标的'; return; }
+      copyCodes(codes, null, function (ok, n) {
+        delStatEl.textContent = ok ? ('已复制 ' + n + ' 只代码（一行一个）')
+                                   : '复制失败：浏览器拒绝了剪贴板写入';
+        setTimeout(function () { if (!delModalEl.classList.contains('hidden')) syncDelStat(); }, 1800);
+      });
+    });
     delToggleEl.addEventListener('click', function () {
       var all = delListEl.querySelectorAll('input');
       var n = pickedCodes().length;
@@ -1571,6 +1620,8 @@
                   fn: function () { openTrackCard(item, false); } });
     }
     ents.push({ sep: true });
+    ents.push({ label: '复制代码 ' + item.code,
+                fn: function () { copyCodes([item.code], '已复制 ' + item.code); } });
     cats.forEach(function (t) {
       if (t.id === (item.cat || UNCAT)) return;
       ents.push({ label: '移动到「' + t.name + '」', fn: function () { moveTo(item.code, t.id); } });

@@ -123,7 +123,18 @@ body {
 /* 「− 自选」态：已在自选里，点击是移出（动作表现在统一由 CLPanel.ACTIONS 渲染成 span） */
 .app-side-add.on { background: #f3f3f3; color: #a33; border-color: #e0cccc; }
 .app-side-add.on:hover { background: #ececec; }
-.app-side-tools { display: flex; flex-wrap: wrap; gap: 4px 6px; font-weight: 400; width: 100%; justify-content: flex-end; margin-top: 3px; }
+/* 动作按钮排成 2 列等宽网格：5 个按钮填满侧栏，不再出现「2+2+1」的阶梯；
+   最后一格（批量删除）横跨整行收口。:not(.cl-mobile) 限定只作用于桌面插件，
+   手机端抽屉布局仍由 mobile.css 决定。 */
+body:not(.cl-mobile) .app-side-tools {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 6px; font-weight: 400; width: 100%; margin-top: 6px;
+}
+body:not(.cl-mobile) .app-side-tools .app-side-add {
+  text-align: center; padding: 4px 2px; border-radius: 5px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+body:not(.cl-mobile) .app-side-tools .app-side-add:last-child { grid-column: 1 / -1; }
 .hidden { display: none !important; }
 
 /* 批量删除弹层：勾选列表 */
@@ -199,7 +210,7 @@ body {
 .app-list .grp {
   padding: 6px 10px; cursor: pointer; user-select: none;
   background: #f7f9fb; border-bottom: 1px solid #eef1f4;
-  display: flex; align-items: center; gap: 5px;
+  display: flex; flex-direction: row; align-items: center; gap: 5px;
   font-size: 12px; font-weight: 600; color: #55606d;
 }
 .app-list .grp:hover { background: #eef3f9; }
