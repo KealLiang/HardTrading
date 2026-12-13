@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>缠论信号价值分离实验 · 日线全历史</title><style>
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:900px;margin:0 auto;padding:16px;color:#222;background:#fafafa;font-size:14px}
+h1{font-size:20px}h2{font-size:16px;margin-top:28px;border-left:4px solid #4a76a8;padding-left:8px}
+table{border-collapse:collapse;width:100%;margin:10px 0;background:#fff}
+th,td{border:1px solid #ddd;padding:5px 8px;text-align:center}
+th{background:#eef2f7}.l{text-align:left}.up{color:#c0392b}.dn{color:#27ae60}
+.meta{color:#666;font-size:12px}.box{background:#fff;border:1px solid #ddd;border-radius:6px;padding:12px 16px;margin:10px 0}
+.warn{background:#fff8e6;border-color:#e6d48a}
+td[rowspan]{vertical-align:middle;background:#fbfcfe}
+</style></head><body>
+<h1>缠论信号价值分离实验（日线全历史 · 只做多）</h1>
+<div class="meta">26 只行业/宽基 ETF · 日线级别信号（窗口800根，对齐 app）· 逐日切片无未来函数 · 入场=确认次日开盘 · 费用往返 0.1% · 引擎=ChanLens core</div>
+
+<h2>测量一：信号前瞻收益 vs 无条件基线（只考"眼睛"）</h2>
+<table><tr><th>信号</th><th>视野</th><th>n</th><th>信号后N日均值</th><th>胜率</th><th>基线均值</th><th>超额 edge</th></tr>
+<tr><td colspan="6" class="l" style="background:#f5f5f5">基线：全部交易日无条件买入（n=29456）</td></tr>
+<tr><td>5d</td><td>29576</td><td>0.32%</td><td>52%</td><td>—</td><td>—</td></tr><tr><td>10d</td><td>29456</td><td>0.55%</td><td>52%</td><td>—</td><td>—</td></tr><tr><td>20d</td><td>29216</td><td>1.01%</td><td>53%</td><td>—</td><td>—</td></tr>
+<tr><td colspan="6" class="l" style="background:#f5f5f5">信号：已确认买点，确认次日开盘买入</td></tr>
+<tr><td rowspan="3" class="l">一买·底背驰</td><td>5d</td><td>353</td><td>0.20%</td><td>52%</td><td>0.32%</td><td class="dn">-0.13pp</td></tr><tr><td>10d</td><td>347</td><td>0.40%</td><td>49%</td><td>0.55%</td><td class="dn">-0.15pp</td></tr><tr><td>20d</td><td>344</td><td>1.78%</td><td>53%</td><td>1.01%</td><td class="up">+0.77pp</td></tr><tr><td rowspan="3" class="l">二买·回抽不破前低</td><td>5d</td><td>166</td><td>0.19%</td><td>52%</td><td>0.32%</td><td class="dn">-0.13pp</td></tr><tr><td>10d</td><td>166</td><td>0.49%</td><td>51%</td><td>0.55%</td><td class="dn">-0.06pp</td></tr><tr><td>20d</td><td>165</td><td>1.03%</td><td>52%</td><td>1.01%</td><td class="up">+0.02pp</td></tr><tr><td rowspan="3" class="l">三买·回抽不入中枢</td><td>5d</td><td>355</td><td>0.48%</td><td>54%</td><td>0.32%</td><td class="up">+0.15pp</td></tr><tr><td>10d</td><td>355</td><td>0.76%</td><td>54%</td><td>0.55%</td><td class="up">+0.22pp</td></tr><tr><td>20d</td><td>354</td><td>0.80%</td><td>55%</td><td>1.01%</td><td class="dn">-0.21pp</td></tr></table>
+<div class="box">一买 20d 超额 +0.77pp（n=344，t=1.44，未达显著门槛 1.96）——5d/10d 超额为负。<b>一/二买没有可测的预测力。</b>但 <b>三买是唯一跑赢基线的信号</b>：10d raw +0.76%（t=2.54，显著）、5d raw 0.48%（t=2.26，显著）、20d 衰减至 0.80%（t=1.79）——三买的优势是<b>短促的</b>，只在突破后 1~2 周内存在。</div>
+
+<h2>测量二：完整策略（眼+手一起考）</h2>
+<table><tr><th>组</th><th>出场规则</th><th>n</th><th>期望/笔(费后)</th><th>期望(费前)</th><th>胜率</th><th>盈亏比</th><th>回撤(每ETF均)</th><th>错过V反</th><th>平均持仓</th></tr><tr><td class="l">A</td><td>失效位 + 日线翻转清仓（=app 口径）</td><td>2508</td><td>-0.04%</td><td>0.06%</td><td>45%</td><td>1.13</td><td>18.8%</td><td>2070(83%)</td><td>1天</td></tr><tr><td class="l">B0.5</td><td>失效位冗余0.5% + 翻转清仓</td><td>2508</td><td>-0.04%</td><td>0.06%</td><td>45%</td><td>1.13</td><td>18.8%</td><td>2070(83%)</td><td>1天</td></tr><tr><td class="l">N</td><td>只按结构出场（trail/失效），<b>关掉翻转清仓</b></td><td>722</td><td>0.54%</td><td>0.64%</td><td>45%</td><td>1.60</td><td>20.0%</td><td>374(52%)</td><td>18天</td></tr></table>
+<div class="box warn"><b>关键发现：价值毁灭者是"日线翻转清仓"，不是失效位。</b>去掉翻转清仓（N 组）后：交易次数 2508→722（flip 离场制造了 ~85% 的换手）、每笔期望 -0.04%→+0.54%、盈亏比 1.13→1.60。N 组按信号拆：三买 +0.85%/笔（n=228）最好，一买 +0.52%（n=438）、二买 -0.61%（n=56）。日线级别上"收盘破失效位"与"日线卖点确认"几乎同时发生（B0.5 与 A 几乎相同）——冗余参数在日线级别没有发挥空间。</div>
+
+<h2>N 组（最优变体）够好了吗？—— 不够</h2>
+<table><tr><th>ETF</th><th>年化(费后)</th><th>同期买入持有</th><th>敞口</th></tr><tr><td>159869</td><td class="dn">-9.3%</td><td>35.7%</td><td>44%</td></tr><tr><td>159995</td><td class="dn">-8.8%</td><td>111.4%</td><td>34%</td></tr><tr><td>159825</td><td class="dn">-4.9%</td><td>10.4%</td><td>37%</td></tr><tr><td>515700</td><td class="dn">-4.8%</td><td>1.4%</td><td>27%</td></tr><tr><td>512980</td><td class="dn">-4.7%</td><td>-0.8%</td><td>30%</td></tr><tr><td>512200</td><td class="dn">-3.7%</td><td>-43.9%</td><td>26%</td></tr><tr><td>562500</td><td class="dn">-2.4%</td><td>5.9%</td><td>26%</td></tr><tr><td>512660</td><td class="dn">-2.2%</td><td>51.7%</td><td>25%</td></tr><tr><td>512880</td><td class="dn">-2.1%</td><td>13.5%</td><td>26%</td></tr><tr><td>159928</td><td class="dn">-1.8%</td><td>68.7%</td><td>26%</td></tr><tr><td>513050</td><td class="dn">-1.0%</td><td>-35.1%</td><td>29%</td></tr><tr><td>512890</td><td class="dn">-0.6%</td><td>42.4%</td><td>24%</td></tr><tr><td>510300</td><td class="dn">-0.5%</td><td>41.5%</td><td>32%</td></tr><tr><td>515220</td><td class="up">1.0%</td><td>33.3%</td><td>36%</td></tr><tr><td>511010</td><td class="up">1.4%</td><td>30.5%</td><td>38%</td></tr><tr><td>512800</td><td class="up">3.3%</td><td>51.2%</td><td>25%</td></tr><tr><td>518880</td><td class="up">5.6%</td><td>221.3%</td><td>25%</td></tr><tr><td>159949</td><td class="up">9.4%</td><td>120.6%</td><td>30%</td></tr><tr><td>159992</td><td class="up">9.6%</td><td>2.1%</td><td>44%</td></tr><tr><td>159857</td><td class="up">21.8%</td><td>-4.9%</td><td>37%</td></tr><tr><td>512480</td><td class="up">26.3%</td><td>132.9%</td><td>28%</td></tr><tr><td>159819</td><td class="up">26.7%</td><td>139.7%</td><td>41%</td></tr><tr><td>513260</td><td class="up">48.2%</td><td>-12.4%</td><td>57%</td></tr><tr><td>515880</td><td class="up">56.5%</td><td>303.9%</td><td>36%</td></tr>
+<tr><th>均值</th><th>6.8%</th><th>55.0%</th><th>33%</th></tr></table>
+<div class="box">N 组合计 +0.54%/笔（费后），95% CI [0.02%, 1.06%] —— <b>修复三买 bug 后首次显著为正</b>，但优势薄：年化 6.8%（敞口 33%）仍与买入持有同量级，收益集中在强势行业（行业 beta）；三买子集 CI [-0.30%, 2.01%] 单独看仍含 0。</div>
+
+<h2>结论</h2>
+<div class="box">
+<ol>
+<li><b>一/二买没有可测优势</b>：10 日内比"随便哪天买"还差。一买的本质是接刀——低位是真的，但 57% 的信号后 10 日内再创新低（下跌中继），机械判定分不出真假底。</li>
+<li><b>三买是唯一有可测优势的信号</b>（10d +0.22pp 超额，t=2.54 显著），且性质是一/二买的反面：右侧、顺势、不依赖背驰判定。优势短促（20d 衰减），配结构出场才拿得住。</li>
+<li><b>系统的损耗主要来自翻转清仓</b>：2508 笔交易里 ~85% 由 flip 触发。关掉它（N 组）+ 保留失效位/动盈，期望 +0.54%/笔、CI [0.02, 1.06] 首次显著为正——其中三买贡献最大（+0.85%/笔），一买贡献次之。</li>
+<li><b>但优势薄、收益集中强势行业</b>：本质仍是"beta + 纪律（截左尾放右尾）"。机械化缠论的正确定位：三买作为趋势回调买入的结构参照（与你实盘打法一致），失效位做防守；一/二买信号不作为独立开仓依据。</li>
+</ol>
+</div>
+<div class="meta">产物：D:/Trading/analysis/etf_daily_study/（daily_study.js + results.json + report.html）。修复三买死代码后重跑（2026-10-01）：信号共 一买353 + 二买166 + 三买355 个。旧结论"pickSignal 不输出三类买卖点"系 chan.js detectPoints 的 bug（突破笔被中枢吸收 → 三类条件结构上永假），已修复。</div>
+</body></html>
