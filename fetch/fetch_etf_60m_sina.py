@@ -20,7 +20,7 @@ import requests
 for k in ('HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy'):
     os.environ[k] = ''
 
-OUT_DIR = r'D:/Trading/data/etfs_bt_60m'
+OUT_DIR = r'/data/etfs/etfs_bt_60m'
 SRC_DIR = r'D:/Trading/data/etfs'
 DAILY_30 = r'D:/Trading/data/etfs_bt_30m'
 
