@@ -160,8 +160,38 @@ function pctSeries(c) {  const n = c.length, out = new Array(n).fill(null);
   }
   return out;
 }
-function tradableMask(p) {
-  const n = p.c.length, m = new Array(n).fill(true);
+/* 自适应标尺：ATR20/close（百分比化的日均真实波幅） */
+function atrPctSeries(p) {
+  const n = p.c.length, out = new Array(n).fill(null);
+  const W = 20;
+  let sum = 0;
+  for (let i = 1; i < n; i++) {
+    const tr = Math.max(p.h[i] - p.l[i], Math.abs(p.h[i] - p.c[i - 1]), Math.abs(p.l[i] - p.c[i - 1]));
+    if (i <= W) {
+      sum += tr;
+      if (i === W && p.c[i] > 0) out[i] = (sum / W) / p.c[i];
+    } else {
+      sum += tr - Math.max(p.h[i - W] - p.l[i - W], Math.abs(p.h[i - W] - p.c[i - W - 1]), Math.abs(p.l[i - W] - p.c[i - W - 1]));
+      if (p.c[i] > 0) out[i] = (sum / W) / p.c[i];
+    }
+  }
+  return out;
+}
+/* 自适应标尺：20 日对数收益标准差（波动率） */
+function sigmaSeries(c, W) {
+  const n = c.length, out = new Array(n).fill(null);
+  for (let i = W; i < n; i++) {
+    let s = 0, s2 = 0;
+    for (let j = i - W + 1; j <= i; j++) {
+      const r = Math.log(c[j] / c[j - 1]);
+      s += r; s2 += r * r;
+    }
+    const m = s / W;
+    out[i] = Math.sqrt(Math.max(0, s2 / W - m * m));
+  }
+  return out;
+}
+function tradableMask(p) {  const n = p.c.length, m = new Array(n).fill(true);
   for (let i = 1; i < n; i++) {
     const o = p.o[i], h = p.h[i], l = p.l[i], pc = p.c[i - 1];
     if (o === h && h === l && pc > 0 && o / pc - 1 > 0.045) m[i] = false;
@@ -196,6 +226,8 @@ for (const code of codes) {
     h: ks.map(k => k.h), l: ks.map(k => k.l)
   };
   const pq = pctSeries(p.c);
+  const atrS = atrPctSeries(p);
+  const sigS = sigmaSeries(p.c, 20);
   const trad = tradableMask(p);
   const quarters = p.dates.map(d => d.slice(0, 4) + 'Q' + (Math.floor((+d.slice(5, 7) - 1) / 3) + 1));
 
@@ -258,6 +290,7 @@ for (const code of codes) {
 
       const o = Object.assign({}, cd, {
         code, date: p.dates[e], discT: t, r, B4, ex4: B4 == null ? null : r - B4, pct: ps,
+        atrPct: atrS[t], sig20: sigS[t],
         exS: qAll[quarters[e]] ? r - mean(qAll[quarters[e]]) : null
       });
       /* 止损口径：三买止损=中枢上沿 ZG，二买止损=一买极值 */
