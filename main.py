@@ -712,6 +712,7 @@ def daily_routine():
         (generate_all_charts_html, "合并个股走势html（龙头+默默上涨）"),
         # (lambda: generate_momo_html_charts(days=20, columns=2, after_days=20), "新入选默默上涨简化html走势图"),
         (fupan_statistics_to_excel, "生成统计数据"),
+        (analyze_limit_up_rate, "生成连板晋级率"),
         (fupan_statistics_excel_plot, "生成统计图表"),
         (get_hot_clouds, "生成热门概念词云"),
         (get_hot_concept_rotation, "生成热门概念轮动图"),
@@ -1155,6 +1156,12 @@ def analyze_advanced_on():
     start_date = '2025-05-06'
     end_date = None
     analyze_rate(start_date, end_date)
+
+
+def analyze_limit_up_rate():
+    """每日增量更新连板晋级率（已有评估日自动跳过）"""
+    start_date = '2025-05-29'
+    analyze_rate(start_date)
 
 
 def daily_group_analyze():

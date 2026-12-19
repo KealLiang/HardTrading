@@ -491,13 +491,15 @@ def daily_fupan(fupan_type, start_date, end_date, board_suffix, target_excel_fil
         # 调用默默上涨函数，不需要任何参数
         stock_data_df = get_silently_increase_stocks()
 
-        # 保存数据（传入缓存的已有数据，避免重复读取）
-        if not stock_data_df.empty:
-            dataframes = {current_trade_date: stock_data_df}
-            save_to_excel(dataframes, [current_trade_date], fupan_type, target_excel_file,
-                          existing_data=cached_existing_data if cached_existing_data is not None else pd.DataFrame())
+        # 无数据也写入空列占位，保证日期表头连续并避免每日重复请求；有数据则正常保存
+        # （传入缓存的已有数据，避免重复读取）
+        if stock_data_df is None or stock_data_df.empty:
+            print(f"未获取到 {fupan_type} 数据，写入空列占位")
+            dataframes = {current_trade_date: pd.DataFrame()}
         else:
-            print(f"未获取到 {fupan_type} 数据")
+            dataframes = {current_trade_date: stock_data_df}
+        save_to_excel(dataframes, [current_trade_date], fupan_type, target_excel_file,
+                      existing_data=cached_existing_data if cached_existing_data is not None else pd.DataFrame())
         return
 
     # 获取交易日列表

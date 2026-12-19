@@ -627,6 +627,46 @@ def _is_high_threshold_stock(stock_code: str) -> bool:
     return False
 
 
+def _parse_percent_value(value):
+    """将 '21.05%' 这类字符串解析为百分比数值，无法解析时返回 None。"""
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return None
+    try:
+        text = str(value).strip().replace('%', '')
+        if not text or text.lower() in ('nan', 'none', '--'):
+            return None
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def _load_promote_rate_by_date(excel_path):
+    """读取 limit_up_history.xlsx 的「晋级率」sheet，按评估日期(YYYY-MM-DD)归组。
+
+    返回 {date_str: {晋级目标: 行字典}}；文件、sheet 不存在或读取失败时返回 {}。
+    """
+    try:
+        if not os.path.exists(excel_path):
+            print(f"⚠ 未找到 {excel_path}，跳过连板晋级率图层")
+            return {}
+        df = pd.read_excel(excel_path, sheet_name='晋级率')
+        if df.empty or '评估日期' not in df.columns or '晋级目标' not in df.columns:
+            return {}
+        df = df.copy()
+        df['评估日期'] = pd.to_datetime(df['评估日期'], errors='coerce').dt.strftime('%Y-%m-%d')
+        result = {}
+        for record in df.to_dict('records'):
+            date_key = record.get('评估日期')
+            target = str(record.get('晋级目标', '')).strip()
+            if not date_key or date_key == 'NaT' or not target:
+                continue
+            result.setdefault(date_key, {})[target] = record
+        return result
+    except Exception as e:
+        print(f"⚠ 读取连板晋级率数据失败，跳过该图层: {e}")
+        return {}
+
+
 def read_and_plot_html(fupan_file, start_date=None, end_date=None, output_path=None, buy_days_before=1):
     """
     读取数据并生成HTML交互式图表
@@ -966,6 +1006,11 @@ def read_and_plot_html(fupan_file, start_date=None, end_date=None, output_path=N
     # 提取日期和数据
     lianban_dates = [datetime.strptime(item[0], "%Y年%m月%d日") for item in lianban_results]
     date_labels = [d.strftime('%Y-%m-%d') for d in lianban_dates]  # 修改日期格式为 yyyy-MM-dd
+
+    # 连板晋级率数据（按评估日期对齐图表日期；缺失日期在图上为空点）
+    promote_by_date = _load_promote_rate_by_date(
+        os.path.join(os.path.dirname(os.path.abspath(fupan_file)), 'limit_up_history.xlsx')
+    )
 
     # 创建代码列表（与date_labels对应，用于customdata）
     all_codes_list = [all_codes_by_date.get(item[0], '') for item in lianban_results]
@@ -1405,12 +1450,80 @@ def read_and_plot_html(fupan_file, start_date=None, end_date=None, output_path=N
                 traceback.print_exc()
                 profit_trace_index = None
 
-    # 创建图层切换按钮（如果有默默上涨数据）
+    # 添加连板晋级率图层（默认隐藏，通过按钮切换；评估日期=图表当日）
+    promote_trace_indices = []
+    if promote_by_date:
+        # (晋级目标, 指标字段, trace名称, 颜色, 线型, 线宽, 是否高开口径)
+        promote_series = [
+            ('1进2', '晋级率', '1进2晋级率', '#d62728', 'solid', 2.5, False),
+            ('2进3', '晋级率', '2进3晋级率', '#ff7f0e', 'solid', 2.0, False),
+            ('3进4', '晋级率', '3进4晋级率', '#1f77b4', 'solid', 2.0, False),
+            ('1进2', '高开晋级率', '1进2高开晋级率', '#9467bd', 'dash', 2.0, True),
+        ]
+        for target, metric, trace_name, color, dash, width, is_high_open in promote_series:
+            y_values = []
+            custom_values = []
+            for date_str in date_labels:
+                record = promote_by_date.get(date_str, {}).get(target)
+                if record is None:
+                    y_values.append(None)
+                    custom_values.append((0, 0, 0.0, 0.0))
+                    continue
+                y_values.append(_parse_percent_value(record.get(metric)))
+                if is_high_open:
+                    custom_values.append((
+                        record.get('高开晋级数', 0),
+                        record.get('高开总数', 0),
+                        _parse_percent_value(record.get('高开存活率')) or 0.0,
+                        _parse_percent_value(record.get('晋级率')) or 0.0,
+                    ))
+                else:
+                    custom_values.append((
+                        record.get('晋级数', 0),
+                        record.get('总数', 0),
+                        _parse_percent_value(record.get('存活率')) or 0.0,
+                        _parse_percent_value(record.get('高开晋级率')) or 0.0,
+                    ))
+
+            if is_high_open:
+                hover_template = (
+                    '高开晋级率: %{y:.1f}%<br>'
+                    '高开晋级 %{customdata[0]:.0f}/%{customdata[1]:.0f}只 · '
+                    '高开存活率 %{customdata[2]:.1f}% · 晋级率 %{customdata[3]:.1f}%'
+                    '<extra></extra>'
+                )
+            else:
+                hover_template = (
+                    '晋级率: %{y:.1f}%<br>'
+                    '晋级 %{customdata[0]:.0f}/%{customdata[1]:.0f}只 · '
+                    '存活率 %{customdata[2]:.1f}% · 高开晋级率 %{customdata[3]:.1f}%'
+                    '<extra></extra>'
+                )
+
+            promote_trace_indices.append(len(fig.data))
+            fig.add_trace(
+                go.Scatter(
+                    x=date_labels,
+                    y=y_values,
+                    name=trace_name,
+                    mode='lines+markers',
+                    line=dict(color=color, width=width, dash=dash),
+                    marker=dict(symbol='circle', size=6),
+                    visible=False,  # 默认隐藏，跟随「连板晋级率」图层
+                    showlegend=True,
+                    legendgroup='promote',
+                    customdata=custom_values,
+                    hovertemplate=hover_template,
+                    yaxis='y5',
+                )
+            )
+
+    # 创建图层切换按钮（连板天梯 / 默默上涨 / 连板晋级率）
     updatemenus = []
-    if momo_trace_index is not None:
+    has_momo_layer = momo_trace_index is not None
+    has_promote_layer = bool(promote_trace_indices)
+    if has_momo_layer or has_promote_layer:
         total_traces = len(fig.data)
-        # 为每个annotation设置visible属性（跟随图层切换）
-        annotations_count = len(momo_annotations)
 
         # 确定盈亏折线的索引（如果存在）
         profit_trace_indices = []
@@ -1421,44 +1534,80 @@ def read_and_plot_html(fupan_file, start_date=None, end_date=None, output_path=N
             else:
                 profit_trace_indices = [profit_trace_index]
 
+        momo_indices = ([momo_trace_index] + profit_trace_indices) if has_momo_layer else []
+        promote_indices = list(promote_trace_indices)
+        ladder_indices = [
+            i for i in range(total_traces)
+            if i not in momo_indices and i not in promote_indices
+        ]
+
+        def _visible_for(active_indices):
+            active_set = set(active_indices)
+            return [i in active_set for i in range(total_traces)]
+
+        buttons = [
+            dict(
+                args=[
+                    {"visible": _visible_for(ladder_indices)},
+                    {
+                        "yaxis.visible": True,
+                        "yaxis2.visible": True,
+                        "yaxis3.visible": False,
+                        "yaxis4.visible": False,
+                        "yaxis5.visible": False,
+                        # 隐藏所有样本数量annotations
+                        "annotations": [dict(ann, visible=False) for ann in momo_annotations],
+                    }
+                ],
+                label="📊 连板天梯",
+                method="update"
+            ),
+        ]
+
+        if has_momo_layer:
+            buttons.append(
+                dict(
+                    args=[
+                        {"visible": _visible_for(momo_indices)},
+                        {
+                            "yaxis.visible": False,
+                            "yaxis2.visible": False,
+                            "yaxis3.visible": True,
+                            "yaxis4.visible": True,
+                            "yaxis5.visible": False,
+                            # 显示所有样本数量annotations
+                            "annotations": [dict(ann, visible=True) for ann in momo_annotations],
+                        }
+                    ],
+                    label="📈 默默上涨",
+                    method="update"
+                )
+            )
+
+        if has_promote_layer:
+            buttons.append(
+                dict(
+                    args=[
+                        {"visible": _visible_for(promote_indices)},
+                        {
+                            "yaxis.visible": False,
+                            "yaxis2.visible": False,
+                            "yaxis3.visible": False,
+                            "yaxis4.visible": False,
+                            "yaxis5.visible": True,
+                            "annotations": [dict(ann, visible=False) for ann in momo_annotations],
+                        }
+                    ],
+                    label="📊 连板晋级率",
+                    method="update"
+                )
+            )
+
         updatemenus = [
             dict(
                 type="buttons",
                 direction="left",
-                buttons=[
-                    dict(
-                        args=[
-                            {"visible": [True if (i != momo_trace_index and i not in profit_trace_indices) else False
-                                         for i in range(total_traces)]},
-                            {
-                                "yaxis.visible": True,
-                                "yaxis2.visible": True,
-                                "yaxis3.visible": False,
-                                "yaxis4.visible": False,
-                                # 隐藏所有样本数量annotations
-                                "annotations": [dict(ann, visible=False) for ann in momo_annotations],
-                            }
-                        ],
-                        label="📊 连板天梯",
-                        method="update"
-                    ),
-                    dict(
-                        args=[
-                            {"visible": [False if (i != momo_trace_index and i not in profit_trace_indices) else True
-                                         for i in range(total_traces)]},
-                            {
-                                "yaxis.visible": False,
-                                "yaxis2.visible": False,
-                                "yaxis3.visible": True,
-                                "yaxis4.visible": True,
-                                # 显示所有样本数量annotations
-                                "annotations": [dict(ann, visible=True) for ann in momo_annotations],
-                            }
-                        ],
-                        label="📈 默默上涨",
-                        method="update"
-                    ),
-                ],
+                buttons=buttons,
                 pad={"r": 10, "t": 10},
                 showactive=True,
                 active=0,  # 默认选中"连板天梯"
@@ -1560,6 +1709,25 @@ def read_and_plot_html(fupan_file, start_date=None, end_date=None, output_path=N
             tickformat='.2f',
             ticksuffix='%',
             visible=False,  # 默认隐藏（连板天梯图层不显示）
+        ),
+        # 配置第五个Y轴（连板晋级率专用）
+        yaxis5=dict(
+            title=dict(
+                text="连板晋级率(%)",
+                font=dict(color='#333', size=12, family='SimHei')
+            ),
+            overlaying='y',  # 覆盖在主Y轴上
+            side='right',
+            showgrid=True,
+            gridwidth=1,
+            gridcolor='lightgray',
+            zeroline=True,
+            zerolinewidth=2,
+            zerolinecolor='gray',
+            tickfont=dict(color='#333', size=10),
+            tickformat='.0f',
+            ticksuffix='%',
+            visible=False,  # 默认隐藏（连板天梯/默默上涨图层不显示）
         ),
     )
 

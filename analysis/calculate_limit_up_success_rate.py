@@ -20,12 +20,46 @@ FUPAN_FILE_PATH = './excel/fupan_stocks.xlsx'
 ASTOCKS_DIR = './data/astocks/'
 RESULT_FILE_PATH = './excel/limit_up_history.xlsx'
 
+# 股票日线缓存：{stock_code: {date: (开盘, 收盘, 涨跌幅)}}，避免按股票×日期重复读盘
+_STOCK_DAILY_CACHE = {}
+# 当前分析涉及的交易日集合（含T+1日），读盘时只保留这些日期以控制内存
+_NEEDED_DATES = None
+
 
 def is_limit_up(row, stock_code):
     """判断股票是否达到涨停价格。"""
     pct_change = row.get('涨跌幅', 0)  # 涨跌幅百分比
     limit_ratio = stock_limit_ratio(stock_code)
     return pct_change >= limit_ratio * 100 - 0.1  # 考虑0.1%的误差
+
+
+def _load_stock_daily(stock_code, stock_files_dict):
+    """按需读取并缓存单只股票日线，返回 {date: (开盘, 收盘, 涨跌幅)}。"""
+    if stock_code in _STOCK_DAILY_CACHE:
+        return _STOCK_DAILY_CACHE[stock_code]
+
+    stock_file = stock_files_dict.get(stock_code)
+    if not stock_file or not os.path.exists(stock_file) or os.path.getsize(stock_file) == 0:
+        _STOCK_DAILY_CACHE[stock_code] = None
+        return None
+
+    try:
+        df = pd.read_csv(stock_file, header=None,
+                         names=['日期', '股票代码', '开盘', '收盘', '最高', '最低', '成交量', '成交额',
+                                '振幅', '涨跌幅', '涨跌额', '换手率'])
+        df['日期'] = pd.to_datetime(df['日期']).dt.strftime('%Y-%m-%d')
+        if _NEEDED_DATES is not None:
+            df = df[df['日期'].isin(_NEEDED_DATES)]
+        daily = {
+            row['日期']: (row['开盘'], row['收盘'], row['涨跌幅'])
+            for _, row in df.iterrows()
+        }
+        _STOCK_DAILY_CACHE[stock_code] = daily
+        return daily
+    except Exception as e:
+        logger.error(f"读取股票 {stock_code} 日线数据出错: {e}")
+        _STOCK_DAILY_CACHE[stock_code] = None
+        return None
 
 
 def get_stock_status_next_day(stock_code, current_date, stock_files_dict):
@@ -51,46 +85,34 @@ def get_stock_status_next_day(stock_code, current_date, stock_files_dict):
         logger.debug(f"股票 {stock_code} 没有对应的数据文件")
         return None
 
-    stock_file = stock_files_dict[stock_code]
-    try:
-        if os.path.getsize(stock_file) == 0:
-            logger.debug(f"股票 {stock_code} 的数据文件为空")
-            return None
-
-        # 参考find_longtou.py中的数据读取方式
-        stock_df = pd.read_csv(stock_file, header=None,
-                               names=['日期', '股票代码', '开盘', '收盘', '最高', '最低', '成交量', '成交额',
-                                      '振幅', '涨跌幅', '涨跌额', '换手率'])
-        stock_df['日期'] = pd.to_datetime(stock_df['日期']).dt.strftime('%Y-%m-%d')
-
-        # 获取当前日期(T日)数据
-        current_day_data = stock_df[stock_df['日期'] == current_date]
-        if current_day_data.empty:
-            logger.debug(f"股票 {stock_code} 在日期 {current_date} 没有数据")
-            return None
-
-        # 获取下一日(T+1日)数据
-        next_day_data = stock_df[stock_df['日期'] == next_date]
-        if next_day_data.empty:
-            logger.debug(f"股票 {stock_code} 在日期 {next_date} 没有数据")
-            return None
-
-        # 获取T日收盘价和T+1日开盘价
-        current_close = current_day_data.iloc[0]['收盘']
-        next_open = next_day_data.iloc[0]['开盘']
-
-        # 判断是否高开（开盘价大于等于前一日收盘价）
-        is_high_open = next_open >= current_close
-
-        if is_limit_up(next_day_data.iloc[0], stock_code):
-            return ('promoted', is_high_open)  # 晋级 (T+1日涨停)
-        elif next_day_data.iloc[0]['涨跌幅'] > 0:
-            return ('survived', is_high_open)  # 存活 (T+1日上涨)
-        else:
-            return ('died', is_high_open)  # 死亡 (T+1日下跌)
-    except Exception as e:
-        logger.error(f"处理股票 {stock_code} 日期 {current_date} 时出错: {e}")
+    daily = _load_stock_daily(stock_code, stock_files_dict)
+    if not daily:
+        logger.debug(f"股票 {stock_code} 日线数据不可用")
         return None
+
+    current_row = daily.get(current_date)
+    if current_row is None:
+        logger.debug(f"股票 {stock_code} 在日期 {current_date} 没有数据")
+        return None
+
+    next_row = daily.get(next_date)
+    if next_row is None:
+        logger.debug(f"股票 {stock_code} 在日期 {next_date} 没有数据")
+        return None
+
+    current_close = current_row[1]
+    next_open = next_row[0]
+    next_pct_change = next_row[2]
+
+    # 判断是否高开（开盘价大于等于前一日收盘价）
+    is_high_open = next_open >= current_close
+
+    if is_limit_up({'涨跌幅': next_pct_change}, stock_code):
+        return ('promoted', is_high_open)  # 晋级 (T+1日涨停)
+    elif next_pct_change > 0:
+        return ('survived', is_high_open)  # 存活 (T+1日上涨)
+    else:
+        return ('died', is_high_open)  # 死亡 (T+1日下跌)
 
 
 def get_date_range(start_date, end_date=None):
@@ -134,17 +156,20 @@ def get_date_range(start_date, end_date=None):
         return [formatted_start]
 
 
-def analyze_limit_up_progression(start_date, end_date=None):
+def analyze_limit_up_progression(start_date, end_date=None, fupan_file=None):
     """
     分析涨停股票的晋级率。
     
     参数:
         start_date: 开始日期，格式可以是'YYYY-MM-DD'、'YYYYMMDD'或'YYYY年MM月DD日'
         end_date: 结束日期，格式同start_date，如果为None则等于start_date
+        fupan_file: 复盘数据文件路径，默认 FUPAN_FILE_PATH
     
     返回:
         dict: 按日期分组的连板晋级统计数据字典
     """
+    global _NEEDED_DATES
+    fupan_file = fupan_file or FUPAN_FILE_PATH
     try:
         # 获取要分析的日期范围
         date_list = get_date_range(start_date, end_date)
@@ -154,10 +179,19 @@ def analyze_limit_up_progression(start_date, end_date=None):
 
         logger.info(f"将分析以下日期: {date_list}")
 
+        # 初始化日线缓存，并限定只保留本次分析涉及T日与T+1日的行情
+        _STOCK_DAILY_CACHE.clear()
+        needed_dates = set(date_list)
+        for date in date_list:
+            next_compact = get_next_trading_day(date.replace('-', ''))
+            if next_compact:
+                needed_dates.add(f"{next_compact[:4]}-{next_compact[4:6]}-{next_compact[6:8]}")
+        _NEEDED_DATES = needed_dates
+
         # 参考fupan_plot.py中的数据读取方式
-        logger.info(f"正在读取Excel文件: {FUPAN_FILE_PATH}")
-        lianban_data = pd.read_excel(FUPAN_FILE_PATH, sheet_name="连板数据", index_col=0)
-        shouban_data = pd.read_excel(FUPAN_FILE_PATH, sheet_name="首板数据", index_col=0)
+        logger.info(f"正在读取Excel文件: {fupan_file}")
+        lianban_data = pd.read_excel(fupan_file, sheet_name="连板数据", index_col=0)
+        shouban_data = pd.read_excel(fupan_file, sheet_name="首板数据", index_col=0)
 
         all_limit_ups = []
 
@@ -390,6 +424,9 @@ def analyze_limit_up_progression(start_date, end_date=None):
     except Exception as e:
         logger.error(f"分析涨停晋级率时出错: {e}", exc_info=True)
         return {}
+    finally:
+        _STOCK_DAILY_CACHE.clear()
+        _NEEDED_DATES = None
 
 
 def format_excel_sheet(worksheet, column_order):
@@ -430,7 +467,7 @@ def format_excel_sheet(worksheet, column_order):
             worksheet.cell(row=row_idx, column=col_idx).fill = fill
 
 
-def save_results_to_excel(results, date_list):
+def save_results_to_excel(results, date_list, result_file=None):
     """
     将分析结果保存到Excel文件中。
     - 如果文件已存在，则检查日期是否已存在，已存在的日期会跳过
@@ -443,13 +480,17 @@ def save_results_to_excel(results, date_list):
     参数:
         results: 连板晋级率分析结果（按日期分组的嵌套字典）
         date_list: 分析的日期列表，格式为YYYY-MM-DD
+        result_file: 结果文件路径，默认 RESULT_FILE_PATH
     """
+    result_file = result_file or RESULT_FILE_PATH
     if not results:
         logger.warning("没有结果可保存")
         return
 
-    # 确保excel目录存在
-    os.makedirs(os.path.dirname(RESULT_FILE_PATH), exist_ok=True)
+    # 确保目标目录存在
+    result_dir = os.path.dirname(result_file)
+    if result_dir:
+        os.makedirs(result_dir, exist_ok=True)
 
     # 为每个分析日期创建记录
     data = []
@@ -523,12 +564,12 @@ def save_results_to_excel(results, date_list):
     existing_df = None
 
     # 检查文件和sheet是否存在
-    if os.path.exists(RESULT_FILE_PATH):
+    if os.path.exists(result_file):
         try:
-            with pd.ExcelFile(RESULT_FILE_PATH) as xls:
+            with pd.ExcelFile(result_file) as xls:
                 if '晋级率' in xls.sheet_names:
                     # 读取现有数据
-                    existing_df = pd.read_excel(RESULT_FILE_PATH, sheet_name='晋级率')
+                    existing_df = pd.read_excel(result_file, sheet_name='晋级率')
 
                 # 获取所有除了'晋级率'以外的表
                 other_sheets = {}
@@ -550,7 +591,7 @@ def save_results_to_excel(results, date_list):
 
         if new_records.empty:
             logger.info("所有日期数据已存在，不需要追加")
-            return RESULT_FILE_PATH
+            return result_file
 
         # 合并数据
         final_df = pd.concat([existing_df, new_records], ignore_index=True)
@@ -561,7 +602,7 @@ def save_results_to_excel(results, date_list):
         final_df = final_df.drop(columns=['sort_key'])
 
     # 保存数据 - 简化写入方式
-    with pd.ExcelWriter(RESULT_FILE_PATH, engine='openpyxl') as writer:
+    with pd.ExcelWriter(result_file, engine='openpyxl') as writer:
         final_df.to_excel(writer, sheet_name='晋级率', index=False)
 
         # 写入其他表
@@ -571,19 +612,22 @@ def save_results_to_excel(results, date_list):
         # 应用格式设置
         format_excel_sheet(writer.sheets['晋级率'], column_order)
 
-    logger.info(f"已保存结果到: {RESULT_FILE_PATH}")
-    return RESULT_FILE_PATH
+    logger.info(f"已保存结果到: {result_file}")
+    return result_file
 
 
-def analyze_rate(start_date, end_date=None):
+def analyze_rate(start_date, end_date=None, fupan_file=None, result_file=None):
     """
     分析连板晋级率并输出结果。
     
     参数:
         start_date: 开始日期，格式可以是'YYYY-MM-DD'、'YYYYMMDD'或'YYYY年MM月DD日'
         end_date: 结束日期，格式同start_date，如果为None则等于start_date
+        fupan_file: 复盘数据文件路径，默认 FUPAN_FILE_PATH
+        result_file: 结果文件路径，默认 RESULT_FILE_PATH
     """
     logger.info("开始分析连板晋级率...")
+    result_file = result_file or RESULT_FILE_PATH
 
     # 获取分析的日期列表(T日)
     if end_date is None:
@@ -605,11 +649,11 @@ def analyze_rate(start_date, end_date=None):
 
     # 检查哪些日期已经存在于Excel文件中
     existing_dates = set()
-    if os.path.exists(RESULT_FILE_PATH):
+    if os.path.exists(result_file):
         try:
-            with pd.ExcelFile(RESULT_FILE_PATH) as xls:
+            with pd.ExcelFile(result_file) as xls:
                 if '晋级率' in xls.sheet_names:
-                    existing_df = pd.read_excel(RESULT_FILE_PATH, sheet_name='晋级率')
+                    existing_df = pd.read_excel(result_file, sheet_name='晋级率')
                     existing_dates = set(existing_df['评估日期'].astype(str))
                     logger.info(f"检测到已存在的评估日期: {sorted(list(existing_dates))}")
         except Exception as e:
@@ -621,6 +665,9 @@ def analyze_rate(start_date, end_date=None):
         # 获取T+1日期(评估日期)
         date_compact = date.replace('-', '')
         next_date_compact = get_next_trading_day(date_compact)
+        if not next_date_compact:
+            logger.warning(f"日期 {date} 的下一个交易日未找到，跳过")
+            continue
         t_plus1 = f"{next_date_compact[:4]}-{next_date_compact[4:6]}-{next_date_compact[6:8]}"
 
         # 如果评估日期不在已存在列表中，保留T日用于分析
@@ -635,16 +682,17 @@ def analyze_rate(start_date, end_date=None):
     print(f"将分析以下新日期: {new_dates}")
 
     # 只分析新的日期
-    results = analyze_limit_up_progression(new_dates[0], new_dates[-1] if len(new_dates) > 1 else None)
+    results = analyze_limit_up_progression(
+        new_dates[0], new_dates[-1] if len(new_dates) > 1 else None, fupan_file=fupan_file)
 
     if not results:
         logger.warning("没有找到符合条件的数据或分析过程中出现错误。")
         return
 
     # 保存结果到Excel
-    result_file = save_results_to_excel(results, new_dates)
-    if result_file:
-        logger.info(f"分析结果已保存到: {result_file}")
+    saved_file = save_results_to_excel(results, new_dates, result_file=result_file)
+    if saved_file:
+        logger.info(f"分析结果已保存到: {saved_file}")
 
     # 打印分析结果概览
     print("=" * 70)
