@@ -131,9 +131,6 @@ chanlens/
 │   ├── panel.js             控制面板（参数表驱动，加参数=加一行 schema）
 │   ├── panel.css            面板样式，含嵌入模式（App 外壳使用）
 │   └── launcher.css         站点浮动按钮样式
-├── python/
-│   ├── chan_engine.py       ★ 同一套算法的 Python 版（给 D:\Trading 回测用）
-│   └── test_chan_engine.py  与 JS 引擎交叉验证
 ├── tests/
 │   └── test_chan.js         引擎单元测试（node 直接跑）
 ├── tools/
@@ -159,12 +156,7 @@ node tools/debug_dump.js tools/testdata/600519_daily.json minFxGap=2 segAlgo=\"f
 python tools/fetch_testdata.py 600519:daily 000001:30m
 
 # 未来函数 / 重绘检测（改引擎后必跑）
-node tools/walkforward.js                  # JS 引擎：滚动推进比对
-python tools/walkforward.py                # Python 引擎：同上
-NODE_EXE=/path/to/node python tools/walkforward.py   # 附带 JS/PY 交叉核对
-
-# Python 引擎测试（含与 JS 的交叉验证）
-python python/test_chan_engine.py
+node tools/walkforward.js                  # 滚动推进比对
 ```
 
 ## 无未来函数的保证（做回测前必读）
@@ -182,13 +174,15 @@ python python/test_chan_engine.py
 **正在形成的最后一个结构一定会变**（缠论本身的性质，图上画成虚线）。
 回测时必须丢掉每层最后一个元素：
 
-```python
-r = chan_engine.analyze_klines(klines[:i], {})     # 只用截止 i 的数据
-settled_bis  = r['bis'][:-1]        # 最后一笔待确认，不可用于产生信号
-settled_segs = r['segs'][:-1]
-settled_zs   = r['zhongshus'][:-1]
-settled_divs = r['divergences'][:-1]
+```js
+const r = Chan.analyze(klines.slice(0, i + 1), {});   // 只用截止 i 的数据
+const settledBis  = r.bis.slice(0, -1);        // 最后一笔待确认，不可用于产生信号
+const settledSegs = r.segs.slice(0, -1);
+const settledZs   = r.zhongshus.slice(0, -1);
+const settledDivs = r.divergences.slice(0, -1);
 ```
+
+> 历史说明：曾有一份 `python/chan_engine.py` 移植副本，因未同步 2026-10-01 / 12-06 的三买修复（三买恒为 0）已于 2026-12-19 移除。回测请直接调用 `core/chan.js`（Node 子进程或 `require`），不要再维护第二份算法。
 
 ## 买卖点的构成：只有「一类」直接落在背驰上
 
@@ -217,13 +211,13 @@ settled_divs = r['divergences'][:-1]
 - 相对标记位置 `_k`：一类买/卖点中位数滞后 1 根，但极端可达 10 根（30 分钟级，背驰极值点在线段内部时）。
   **若回测直接拿 `klines[_k].close` 成交，那就是入场前视偏差** —— 这个坑比"重绘"更常见。
 
-```python
-for p in r['points']:
-    if p['readyK'] + 1 >= len(klines):   # 尚未成型，跳过
-        continue
-    entry_bar  = p['readyK'] + 1
-    entry_px   = klines[entry_bar]['o']  # 保守：下一根开盘
-    # 而不是 klines[p['_k']]['c']
+```js
+for (const p of r.points) {
+  if (p.readyK + 1 >= klines.length) continue;   // 尚未成型，跳过
+  const entryBar = p.readyK + 1;
+  const entryPx  = klines[entryBar].o;           // 保守：下一根开盘
+  // 而不是 klines[p._k].c
+}
 ```
 
 例外出现在数据最末端的**未定型背驰段**：同一个 markers 位置的价格会被后续更极值改写
@@ -251,12 +245,11 @@ for p in r['points']:
 **加一个网站** → 在 `content/adapters.js` 的 `SITES` 和 `fromUrl()` 里加一条正则。
 因为我们是自绘，适配工作只有"识别股票代码"这一件事。
 
-**接入回测** → 页面点「导出JSON」，或在 Python 里直接：
-```python
-import sys; sys.path.insert(0, r'D:\Trading\plugins\chanlens\python')
-from chan_engine import analyze_df
-r = analyze_df(df)          # df 来自 fetch.astock_data
-print(r['stats'])
+**接入回测** → 页面点「导出JSON」，或在 Node 里直接调用同一个引擎（唯一口径，不要另写副本）：
+```js
+const Chan = require('D:/Trading/plugins/chanlens/core/chan.js');
+const r = Chan.analyze(klines, {});   // klines: [{t,o,h,l,c,v}, ...]
+console.log(r.stats);
 ```
 
 ## 已知边界（诚实声明）
@@ -278,4 +271,4 @@ print(r['stats'])
 | 背驰/买卖点 | 无 | 有，阈值可调 |
 | 多级别联动 | 无 | 三周期同屏同比联动 + 「全览」按钮 |
 | 参数 | 只有图层开关 | 全部算法参数可视化 |
-| 回测接入 | 无 | JSON 导出 + 同算法 Python 引擎 |
+| 回测接入 | 无 | JSON 导出 + Node 直接调用 `core/chan.js` |
