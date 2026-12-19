@@ -195,18 +195,21 @@ def get_prev_trading_day(date: str) -> str:
         # 将输入日期转换为datetime对象
         date_dt = datetime.strptime(date, '%Y%m%d')
 
-        # 获取从输入日期前15天到输入日期的交易日
-        prev_days = SSE_CALENDAR.valid_days(start_date=date_dt - timedelta(days=15), end_date=date_dt)
+        # 获取输入日期之前15天内的交易日（end_date 取前一天，输入日为交易日或非交易日均适用）
+        prev_days = SSE_CALENDAR.valid_days(
+            start_date=date_dt - timedelta(days=15),
+            end_date=date_dt - timedelta(days=1),
+        )
 
         # 手动排除特定的节假日日期
         prev_days = remove_holidays(prev_days)
 
         # 如果没有找到足够的交易日，返回None
-        if len(prev_days) < 2:
+        if len(prev_days) < 1:
             return None
 
         # 返回前一个交易日
-        return prev_days[-2].strftime('%Y%m%d')
+        return prev_days[-1].strftime('%Y%m%d')
 
     except Exception as e:
         print(f"获取前一个交易日时出错: {str(e)}")

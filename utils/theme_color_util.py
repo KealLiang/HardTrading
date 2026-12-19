@@ -1309,11 +1309,13 @@ def create_index_sheet_optimized(wb, date_columns, all_index_data=None, index_di
                 print("未能加载指数数据，将不创建指数工作表")
                 return False
 
-        # 检查指数工作表是否已存在
-        index_ws = None
+        # 指数工作表每次全量重建：若在原表上覆盖，历史残留的旧日期列不会被清除，
+        # 会导致表头乱序、末列仍是旧日期。删除后在原位置重建，保证列顺序与日期范围一致。
         if sheet_name in wb.sheetnames:
-            index_ws = wb[sheet_name]
-            print(f"指数工作表 {sheet_name} 已存在，将进行增量更新")
+            sheet_index = wb.sheetnames.index(sheet_name)
+            wb.remove(wb[sheet_name])
+            index_ws = wb.create_sheet(title=sheet_name, index=sheet_index)
+            print(f"指数工作表 {sheet_name} 已存在，已清空重建")
         else:
             # 创建新的指数工作表
             index_ws = wb.create_sheet(title=sheet_name)

@@ -582,8 +582,9 @@ def plot_limit_up_key_metrics_combined(df, save_path):
         ax.set_title(title, fontsize=14, pad=10)  # 增加pad值防止重叠
         ax.set_ylabel('晋级目标', fontsize=12)
 
-        # 格式化日期标签
+        # 格式化日期标签（显式设置刻度位置，避免 seaborn 自动稀疏刻度导致数量不匹配）
         date_labels = [date.strftime('%Y-%m-%d') for date in dates]
+        ax.set_xticks(range(len(dates)))
         ax.set_xticklabels(date_labels, rotation=45, ha='right')
 
         return ax
